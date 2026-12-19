@@ -19,6 +19,7 @@ public partial class App : Application
     private DownloadStore? _store;
     private PipeServer? _pipe;
     private DispatcherTimer? _timer;
+    private DispatcherTimer? _updateTimer;
     private MainWindow? _main;
     private bool _polling;
     private bool _quitting;
@@ -65,6 +66,15 @@ public partial class App : Application
             _timer.Tick += async (_, _) => await PollAsync();
             _timer.Start();
 
+            // yt-dlp breaks when sites change: keep the bundled copy fresh, a minute after start and then every 6 h.
+            _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+            _updateTimer.Tick += async (_, _) =>
+            {
+                _updateTimer.Interval = TimeSpan.FromHours(6);
+                await UpdateYtDlpAsync();
+            };
+            _updateTimer.Start();
+
             if (!_args.Contains("--tray")) ShowMain();
         }
         catch (Exception ex)
@@ -85,6 +95,18 @@ public partial class App : Application
         var ytDlp = ToolPaths.Find("yt-dlp.exe") ?? Path.Combine(AppContext.BaseDirectory, "tools", "yt-dlp", "yt-dlp.exe");
         var ffmpeg = ToolPaths.Find("ffmpeg.exe");
         return new VideoJobRunner(ytDlp, ffmpeg == null ? null : Path.GetDirectoryName(ffmpeg), tmp);
+    }
+
+    private async Task UpdateYtDlpAsync()
+    {
+        var ytDlp = ToolPaths.Find("yt-dlp.exe");
+        if (_quitting || ytDlp == null || !YtDlpUpdate.IsOurs(ytDlp, AppContext.BaseDirectory)
+            || !YtDlpUpdate.IsDue(Settings.YtDlpLastUpdate, DateTimeOffset.Now)) return;
+        // Never swap the exe under a running job.
+        if (Manager.Current.Any(s => s.Record.Kind == DownloadKind.Video && s.Record.Status is DownloadStatus.Downloading or DownloadStatus.Joining)) return;
+        if (!await YtDlpUpdate.RunAsync(ytDlp)) return;
+        Settings = Settings with { YtDlpLastUpdate = DateTimeOffset.Now };
+        _settingsStore.Save(Settings);
     }
 
     private async Task PollAsync()
@@ -168,6 +190,7 @@ public partial class App : Application
         if (_quitting) return;
         _quitting = true;
         _timer?.Stop();
+        _updateTimer?.Stop();
         foreach (Window w in Windows) w.Hide();
         await ShutdownEnginesAsync();
         Shutdown();

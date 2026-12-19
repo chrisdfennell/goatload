@@ -18,6 +18,8 @@ public sealed record Settings
     public bool StartWithWindows { get; init; } = false;
     /// <summary>"Dusk" (dark) or "Hayloft" (light).</summary>
     public string Theme { get; init; } = "Dusk";
+    /// <summary>Last successful <c>yt-dlp -U</c> of the bundled copy.</summary>
+    public DateTimeOffset? YtDlpLastUpdate { get; init; }
 
     /// <summary>"PDF, .txt  jpg" -> ["pdf", "txt", "jpg"]: lower-case, no dots, no repeats.</summary>
     public static List<string> ParseTypeList(string text) =>
