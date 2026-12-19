@@ -46,7 +46,7 @@ public sealed class VideoJobRunnerTests : IAsyncLifetime
         Assert.NotEmpty(hls);
         Assert.All(hls, q => Assert.Equal(_s.Url("/blank").AbsoluteUri, q.Referer));
         Assert.Empty(Directory.EnumerateFileSystemEntries(_tmp));
-        Assert.False(Directory.Exists(YtDlpArgs.WorkDir(_dir, "clip")));
+        Assert.False(Directory.Exists(VideoJobRunner.WorkDir(_dir, "clip")));
     }
 
     [Fact]

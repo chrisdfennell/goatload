@@ -20,13 +20,10 @@ public static class YtDlpArgs
         };
         Identity(a, s.Referer, s.UserAgent, s.CookieFile);
         if (s.FfmpegDir != null) a.AddRange(["--ffmpeg-location", s.FfmpegDir]);
-        // Parts live in the work folder; the final name appears in Dir only after every post-processor ran.
-        a.AddRange(["-P", "home:" + s.Dir, "-P", "temp:" + WorkDir(s.Dir, s.OutputStem),
-            "-o", s.OutputStem.Replace("%", "%%") + ".%(ext)s", "--", s.Target.AbsoluteUri]);
+        // %% so a folder like "100% clips" isn't read as an output-template field.
+        a.AddRange(["-o", Path.Combine(s.Dir, s.OutputStem).Replace("%", "%%") + ".%(ext)s", "--", s.Target.AbsoluteUri]);
         return a;
     }
-
-    public static string WorkDir(string dir, string stem) => Path.Combine(dir, ".goatload", stem);
 
     public static IReadOnlyList<string> Probe(Uri target, Uri? referer, string? userAgent, string? cookieFile)
     {

@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
+using Goatload.Core.Files;
 using Goatload.Core.Store;
 
 namespace Goatload.Core.Video;
@@ -21,10 +23,19 @@ public abstract record VideoResult
 public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string tmpDir)
 {
     public const string NotFound = "yt-dlp not found";
+    private const string WorkStem = "video";
+
+    /// <summary>
+    /// Where yt-dlp writes a job's parts, under a short name (a long title twice in one path would pass MAX_PATH).
+    /// The finished .mp4 is moved out to its real name, so that name never holds a half-joined file.
+    /// </summary>
+    public static string WorkDir(string dir, string stem) =>
+        Path.Combine(dir, ".goatload", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stem.ToLowerInvariant())))[..16]);
 
     public async Task<VideoResult> RunAsync(VideoRequest r, string dir, string stem, int? height, Action<VideoProgressTracker> onProgress, CancellationToken ct)
     {
         if (!File.Exists(ytDlpPath)) return new VideoResult.Failed(NotFound);
+        var work = WorkDir(dir, stem);
         var cookies = WriteCookies(r.Cookies);
         try
         {
@@ -42,9 +53,9 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
         async Task<VideoResult> DownloadAsync(Uri target, Uri? referer)
         {
             var tracker = new VideoProgressTracker();
-            var parts = Directory.CreateDirectory(Path.GetDirectoryName(YtDlpArgs.WorkDir(dir, stem))!);
+            var parts = Directory.CreateDirectory(Path.GetDirectoryName(work)!);
             parts.Attributes |= FileAttributes.Hidden; // keep the parts folder out of Chris's way in Explorer
-            var args = YtDlpArgs.Build(new VideoJobSpec(target, referer, stem, dir, height, r.UserAgent, cookies, ffmpegDir));
+            var args = YtDlpArgs.Build(new VideoJobSpec(target, referer, WorkStem, work, height, r.UserAgent, cookies, ffmpegDir));
             var exit = await ExecAsync(args, line =>
             {
                 lock (tracker) { if (tracker.Feed(line)) onProgress(tracker); }
@@ -53,7 +64,7 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
             {
                 null => new VideoResult.Canceled(),
                 _ when tracker.Unsupported => new VideoResult.Failed(Unsupported),
-                0 when File.Exists(Path.Combine(dir, stem + ".mp4")) => Finish(),
+                0 when File.Exists(Path.Combine(work, WorkStem + ".mp4")) => Finish(),
                 0 => new VideoResult.Failed("yt-dlp finished without an .mp4"),
                 -1 => new VideoResult.Failed(NotFound),
                 _ => new VideoResult.Failed(tracker.LastError ?? $"yt-dlp stopped (exit code {exit})"),
@@ -62,7 +73,9 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
 
         VideoResult Finish()
         {
-            var work = YtDlpArgs.WorkDir(dir, stem);
+            // Same volume, so this is a rename; never overwrite something that appeared under the name meanwhile.
+            var final = Path.Combine(dir, FileNames.Unique(dir, stem + ".mp4", new HashSet<string>()));
+            File.Move(Path.Combine(work, WorkStem + ".mp4"), final);
             try
             {
                 if (Directory.Exists(work)) Directory.Delete(work, true);
@@ -70,7 +83,7 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
                 if (Directory.Exists(parent) && !Directory.EnumerateFileSystemEntries(parent).Any()) Directory.Delete(parent);
             }
             catch (IOException) { } // a leftover work folder is harmless
-            return new VideoResult.Done(Path.Combine(dir, stem + ".mp4"));
+            return new VideoResult.Done(final);
         }
     }
 
