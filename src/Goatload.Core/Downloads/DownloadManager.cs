@@ -542,7 +542,8 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     {
         var r = store.Get(id);
         if (r == null || r.Status is DownloadStatus.Finished or DownloadStatus.PickingFiles) return;
-        r = r with { Status = DownloadStatus.Queued, Error = null };
+        // A magnet still fetching its metadata stays "Getting info": the poll turns it into the picker.
+        r = r with { Status = r is { Kind: DownloadKind.Torrent, TorrentFile: null } ? DownloadStatus.GettingInfo : DownloadStatus.Queued, Error = null };
         if (r.Kind == DownloadKind.Video)
         {
             if (_videos.ContainsKey(id)) return;
@@ -583,7 +584,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         // A torrent not started yet has no files of its own; its name may be someone else's folder.
         else if (deleteFiles && r != null && (r.Kind != DownloadKind.Torrent || r.SelectedFiles != null))
         {
-            await DeleteWithRetryAsync(r.FullPath);
+            await DeleteWithRetryAsync(r.FullPath, folder: r.Kind == DownloadKind.Torrent);
             await DeleteWithRetryAsync(r.FullPath + ".aria2");
         }
         if (r?.TorrentFile != null) await DeleteWithRetryAsync(r.TorrentFile);
@@ -611,7 +612,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
                 _idByGid.Remove(s.Gid);
                 _gidById.Remove(id);
                 await TryRemoveResultAsync(s.Gid);
-                if (r is { Status: DownloadStatus.GettingInfo } && s.Status == "complete")
+                if (r is { Kind: DownloadKind.Torrent, TorrentFile: null } && s.Status == "complete")
                 {
                     try { await MetadataDoneAsync(r); }
                     catch (Exception e) when (e is Aria2Exception or IOException)
@@ -668,7 +669,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     private DownloadRecord ApplyTorrent(DownloadRecord r, Aria2Status s, DateTimeOffset now)
     {
         // The metadata job and the paused job waiting for the picker keep their own status.
-        if (r.Status is DownloadStatus.GettingInfo or DownloadStatus.PickingFiles)
+        if (r.TorrentFile == null || r.Status == DownloadStatus.PickingFiles)
             return s.Status == "error" ? r with { Status = DownloadStatus.Failed, Error = Apply(r, s, now).Error } : r;
         // Max: until aria2 has reloaded its control file it reports 0 uploaded.
         var u = Apply(r, s, now) with { UploadedBytes = Math.Max(r.UploadedBytes, _uploadedBefore.GetValueOrDefault(s.Gid) + s.UploadLength) };
@@ -737,13 +738,15 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         }
     }
 
-    private static async Task DeleteWithRetryAsync(string path)
+    /// <param name="folder">Torrents only: the path may be the torrent's folder, deleted with its contents.</param>
+    private static async Task DeleteWithRetryAsync(string path, bool folder = false)
     {
         for (var i = 0; ; i++)
         {
             try
             {
-                if (Directory.Exists(path)) Directory.Delete(path, true); // a multi-file torrent's folder
+                // Only a torrent's own folder is ever deleted; a folder in a file record's place is never touched.
+                if (Directory.Exists(path)) { if (folder) Directory.Delete(path, true); }
                 else File.Delete(path);
                 return;
             }

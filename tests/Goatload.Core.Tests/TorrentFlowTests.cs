@@ -66,6 +66,24 @@ public sealed class TorrentFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task Magnet_PausedThenResumed_StillReachesPicker()
+    {
+        var (rec, _) = await _mgr.AddMagnetAsync($"magnet:?xt=urn:btih:{Hash}");
+        await _mgr.PauseAsync(rec.Id);
+        await _mgr.ResumeAsync(rec.Id);
+        Assert.Equal(DownloadStatus.GettingInfo, _store.Get(rec.Id)!.Status);
+        await _mgr.PollOnceAsync();
+
+        _aria.CompleteMetadata(_aria.Jobs.Single().Gid, Hash);
+        await _mgr.PollOnceAsync();
+
+        var r = _store.Get(rec.Id)!;
+        Assert.Equal(DownloadStatus.PickingFiles, r.Status);
+        Assert.NotNull(r.TorrentFile);
+        Assert.Single(_picks);
+    }
+
+    [Fact]
     public async Task SameInfoHash_AlreadyThere()
     {
         var first = await _mgr.AddTorrentFileAsync(FakeAria2.Torrent(Hash));
@@ -217,6 +235,25 @@ public sealed class TorrentFlowTests : IDisposable
         Assert.True(File.Exists(other));
         Assert.Empty(_store.ListAll());
         Assert.False(File.Exists(rec.TorrentFile));
+    }
+
+    [Fact]
+    public async Task DeleteWithFiles_FileRecord_NeverDeletesAFolder()
+    {
+        var dir = Path.Combine(_root, "dl");
+        var other = Path.Combine(dir, "big.bin", "inside.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+        File.WriteAllText(other, "keep");
+        var id = _store.Insert(new DownloadRecord
+        {
+            Url = "https://x.test/big.bin", FileName = "big.bin", Dir = dir, Category = Category.Other,
+            Status = DownloadStatus.Finished, CreatedAt = DateTimeOffset.UnixEpoch,
+        });
+
+        await _mgr.DeleteAsync(id, deleteFiles: true);
+
+        Assert.True(File.Exists(other));
+        Assert.Empty(_store.ListAll());
     }
 
     private long InsertTorrent(DownloadStatus status, long total, long uploaded)
