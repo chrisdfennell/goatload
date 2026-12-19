@@ -5,9 +5,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-// Firefox 140: the first release with data_collection_permissions (AMO asks for it); also covers
+// Firefox 142: data_collection_permissions on desktop (140) and Android (142), which AMO asks for; also covers
 // storage.session (115), module background scripts (112) and MV3 host access granted at install (127).
-const MIN_VERSION = "140.0";
+const MIN_VERSION = "142.0";
 const CHROMIUM_ONLY = new Set(["downloads.ui"]);
 
 export function firefoxManifest(manifest, geckoId) {

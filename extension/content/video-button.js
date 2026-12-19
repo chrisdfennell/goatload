@@ -23,9 +23,10 @@
       svg { width: 16px; height: 16px; fill: #D8A93E; }
     </style>
     <button type="button" title="Download this video with Goatload">
-      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="${MARK}"/></svg>
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path/></svg>
       <span>Goatload</span>
     </button>`;
+  root.querySelector("path").setAttribute("d", MARK); // static markup above: no value is ever parsed as HTML
   const button = root.querySelector("button");
   const label = root.querySelector("span");
 
