@@ -19,6 +19,7 @@ function setup(reply, o = {}) {
       resume: async (id) => calls.push(["resume", id]),
       cancel: async (id) => calls.push(["cancel", id]),
       erase: async (q) => calls.push(["erase", q.id]),
+      setUi: async (enabled) => calls.push(["ui", enabled]),
     },
     sendNative: (msg) => { sent.push(msg); return typeof reply === "function" ? reply(msg) : Promise.resolve(reply); },
     getCookies: async () => "sid=1",
@@ -33,7 +34,8 @@ function setup(reply, o = {}) {
   return { onCreated: createCatcher(deps), calls, sent, deps, rules: () => rules };
 }
 
-const names = (calls) => calls.map((c) => c[0]);
+const names = (calls) => calls.filter((c) => c[0] !== "ui").map((c) => c[0]);
+const ui = (calls) => calls.filter((c) => c[0] === "ui").map((c) => c[1]);
 
 test("accepted → cancel and erase, never resume", async () => {
   const s = setup({ ok: true, accepted: true, rules: { minBytes: 5, excludedExts: ["pdf"] } });
@@ -61,6 +63,31 @@ test("app unreachable or not accepted → resume", async () => {
     await s.onCreated(big());
     assert.deepEqual(names(s.calls), ["pause", "resume"]);
   }
+});
+
+test("Goatload answered → browser download pop-up off, so the next catch doesn't flash it", async () => {
+  for (const reply of [{ ok: true, accepted: true }, { ok: true, accepted: false }]) {
+    const s = setup(reply);
+    await s.onCreated(big());
+    assert.deepEqual(ui(s.calls), [false]);
+  }
+});
+
+test("Goatload unreachable → browser download pop-up back on, the browser keeps the file", async () => {
+  for (const reply of [() => Promise.reject(new Error("host not found")), () => new Promise(() => {}), { ok: false, error: "app-unreachable" }, undefined]) {
+    const s = setup(reply);
+    await s.onCreated(big());
+    assert.deepEqual(ui(s.calls), [true]);
+    assert.deepEqual(names(s.calls), ["pause", "resume"]);
+  }
+});
+
+test("setUi failing (older browser) never loses the download", async () => {
+  const s = setup(() => Promise.reject(new Error("x")));
+  s.deps.downloads.setUi = async () => { throw new Error("not supported"); };
+  const onCreated = createCatcher(s.deps);
+  await onCreated(big());
+  assert.deepEqual(names(s.calls), ["pause", "resume"]);
 });
 
 test("small file → not paused, not sent", async () => {

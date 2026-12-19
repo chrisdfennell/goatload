@@ -55,6 +55,10 @@ export function createCatcher(deps) {
       reply = null;
     }
 
+    // The browser decides on its pop-up before onCreated fires, so it's switched for the next download:
+    // off while Goatload answers, back on when it doesn't (the browser then keeps showing its own downloads).
+    if (downloads.setUi) await quiet(() => downloads.setUi(reply?.ok === true ? false : true));
+
     if (reply && reply.accepted === true) {
       await quiet(() => downloads.cancel(item.id));
       await quiet(() => downloads.erase({ id: item.id }));

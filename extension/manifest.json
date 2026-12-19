@@ -9,6 +9,7 @@
   },
   "permissions": [
     "downloads",
+    "downloads.ui",
     "nativeMessaging",
     "cookies",
     "contextMenus",

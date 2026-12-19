@@ -29,6 +29,7 @@ const deps = {
     resume: (id) => chrome.downloads.resume(id),
     cancel: (id) => chrome.downloads.cancel(id),
     erase: (query) => chrome.downloads.erase(query),
+    setUi: (enabled) => chrome.downloads.setUiOptions?.({ enabled }),
   },
   sendNative, getCookies, getWindow, getRules, setRules, bypass,
   userAgent: navigator.userAgent,
@@ -44,6 +45,7 @@ async function hello() {
   try {
     const reply = await sendNative({ type: "hello" });
     if (reply?.rules) await setRules(reply.rules);
+    if (reply?.ok === true) await deps.downloads.setUi(false);
   } catch { /* Goatload not installed or not registered: rules stay as they were */ }
 }
 
