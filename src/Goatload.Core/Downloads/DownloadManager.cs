@@ -36,8 +36,15 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     public Task RestoreAsync() => Locked(async () =>
     {
         foreach (var r in store.ListUnfinished())
-            if (!_gidById.ContainsKey(r.Id))
-                await ReAddAsync(r, pause: r.Status == DownloadStatus.Paused);
+        {
+            if (_gidById.ContainsKey(r.Id)) continue;
+            try { await ReAddAsync(r, pause: r.Status == DownloadStatus.Paused); }
+            catch (Aria2Exception e)
+            {
+                // aria2 refused this one job: show it as failed, keep restoring the rest.
+                store.Update(r with { Status = DownloadStatus.Failed, Error = "Couldn't restart: " + e.Message });
+            }
+        }
     });
 
     /// <summary>

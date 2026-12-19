@@ -76,3 +76,26 @@ public sealed class TypeListTests
     [Fact]
     public void ParseTypeList_Empty() => Assert.Empty(Settings.ParseTypeList("  "));
 }
+
+public sealed class SettingsSanityTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("goatload-set2-").FullName;
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Load_OutOfRangeOrNullValues_AreRepaired()
+    {
+        File.WriteAllText(Path.Combine(_dir, "settings.json"),
+            """{"Connections":0,"MaxConcurrent":99,"SpeedLimitKBps":-5,"MinCatchBytes":-1,"CategoryFolders":null,"ExcludedExts":null,"DownloadRoot":"relative\\dir","Theme":null}""");
+        var s = new SettingsStore(_dir).Load();
+        var d = new Settings();
+        Assert.Equal(1, s.Connections);
+        Assert.Equal(10, s.MaxConcurrent);
+        Assert.Equal(0, s.SpeedLimitKBps);
+        Assert.Equal(0, s.MinCatchBytes);
+        Assert.Equal(d.DownloadRoot, s.DownloadRoot);
+        Assert.Equal("Dusk", s.Theme);
+        Assert.Empty(s.ExcludedExts);
+        Assert.Equal(Path.Combine(d.DownloadRoot, "Music"), s.FolderFor(Files.Category.Music));
+    }
+}

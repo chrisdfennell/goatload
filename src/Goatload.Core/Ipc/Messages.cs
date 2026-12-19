@@ -63,17 +63,24 @@ public static class Messages
         JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["ok"] = false, ["error"] = error });
 
     public static Uri? WebUrl(string? s) =>
-        !string.IsNullOrEmpty(s) && s.Length <= MaxUrl && Uri.TryCreate(s, UriKind.Absolute, out var u)
+        !string.IsNullOrEmpty(s) && s.Length <= MaxUrl && !s.Any(char.IsControl) && Uri.TryCreate(s, UriKind.Absolute, out var u)
         && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeFtp) ? u : null;
 
     private static string? Str(JsonElement e, string key) =>
         e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    private static string? Cap(string? s, int max) =>
-        string.IsNullOrEmpty(s) ? null : s.Length <= max ? s : s[..max];
+    // These end up as HTTP header values: no CR/LF or other control characters, ever.
+    private static string? Clean(string? s) => s == null || !s.Any(char.IsControl) ? s : string.Concat(s.Where(c => !char.IsControl(c)));
+
+    private static string? Cap(string? s, int max)
+    {
+        s = Clean(s);
+        return string.IsNullOrEmpty(s) ? null : s.Length <= max ? s : s[..max];
+    }
 
     private static string? CapCookies(string? s)
     {
+        s = Clean(s);
         if (string.IsNullOrEmpty(s) || s.Length <= MaxCookies) return string.IsNullOrEmpty(s) ? null : s;
         // Cut at a cookie boundary so no half cookie is sent.
         var cut = s.LastIndexOf("; ", MaxCookies, StringComparison.Ordinal);

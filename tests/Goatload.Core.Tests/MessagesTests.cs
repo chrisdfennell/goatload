@@ -151,3 +151,18 @@ public sealed class MessagesTests
         Assert.Equal("{\"ok\":true,\"accepted\":false,\"rules\":{\"minBytes\":5,\"excludedExts\":[\"pdf\"]}}", custom);
     }
 }
+
+public sealed class HeaderInjectionTests
+{
+    [Fact]
+    public void Catch_StripsLineBreaksFromHeaderValues()
+    {
+        var json = """{"type":"catch","url":"https://x.test/a","cookies":"a=b\r\nX-Evil: 1","userAgent":"UA\n2","referrer":"https://x.test/\r\nX: y","mime":"a/b\r\n"}""";
+        Assert.True(Messages.TryParseCatch(System.Text.Json.JsonDocument.Parse(json).RootElement, out var r, out _));
+        Assert.DoesNotContain('\n', r!.Cookies);
+        Assert.DoesNotContain('\r', r.Cookies);
+        Assert.DoesNotContain('\n', r.UserAgent);
+        Assert.DoesNotContain('\n', r.Mime);
+        Assert.True(r.Referrer == null || !r.Referrer.OriginalString.Contains('\n'));
+    }
+}
