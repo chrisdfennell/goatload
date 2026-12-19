@@ -6,6 +6,7 @@ using Goatload.Core.Aria2;
 using Goatload.Core.Downloads;
 using Goatload.Core.Ipc;
 using Goatload.Core.Store;
+using Goatload.Core.Ui;
 using Goatload.Core.Video;
 
 namespace Goatload.App;
@@ -14,7 +15,7 @@ public partial class App : Application
 {
     private readonly string[] _args;
     private readonly SettingsStore _settingsStore = new(AppPaths.Data);
-    private readonly Dictionary<long, DownloadStatus> _lastStatus = [];
+    private FinishedToasts? _toasts;
     private readonly Dictionary<long, TorrentPickerWindow> _pickers = [];
     private Aria2Process? _aria;
     private string? _aria2c;
@@ -39,6 +40,12 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // A click handler that throws must not take Goatload down: aria2 stops with the process, and every download with it.
+        DispatcherUnhandledException += (_, ev) =>
+        {
+            ev.Handled = true;
+            GoatDialog.Problem(null, "Something went wrong", "Goatload kept running. This is what went wrong:", ev.Exception.Message);
+        };
         try
         {
             Settings = _settingsStore.Load();
@@ -57,7 +64,7 @@ public partial class App : Application
             Manager = new DownloadManager(_store, _aria.Client, () => Settings, TimeProvider.System, VideoRunner = NewVideoRunner());
             Manager.Changed += list => Dispatcher.InvokeAsync(() => OnChanged(list));
             Manager.FilesNeeded += (id, files) => Dispatcher.InvokeAsync(() => ShowPicker(id, files));
-            foreach (var r in _store.ListAll()) _lastStatus[r.Id] = r.Status;
+            _toasts = new FinishedToasts(_store.ListAll());
 
             Tray = new Tray(this);
             _pipe = new PipeServer(PipeNames.ForCurrentUser(), new MessageRouter(this).HandleAsync);
@@ -149,10 +156,7 @@ public partial class App : Application
         foreach (var s in list)
         {
             total += s.SpeedBps;
-            var was = _lastStatus.GetValueOrDefault(s.Record.Id, s.Record.Status);
-            if (was != DownloadStatus.Finished && s.Record.Status == DownloadStatus.Finished)
-                Tray.Notify("Download finished", s.Record.FileName);
-            _lastStatus[s.Record.Id] = s.Record.Status;
+            if (_toasts!.ShouldNotify(s.Record)) Tray.Notify("Download finished", s.Record.FileName);
         }
         Tray.SetSpeed(total);
         _main?.Model.Update(list, total);
@@ -181,7 +185,9 @@ public partial class App : Application
                 if (new FileInfo(value).Length > DownloadManager.MaxTorrentBytes) throw new NotATorrentException();
                 result = await Manager.AddTorrentFileAsync(await File.ReadAllBytesAsync(value));
             }
-            if (result.AlreadyThere)
+            if (result.AlreadyThere && result.Record.Status == DownloadStatus.PickingFiles)
+                await Manager.ReopenPickerAsync(result.Record.Id); // its picker is the row's UI
+            else if (result.AlreadyThere)
             {
                 ShowMain();
                 // shortcut: the row is only selected if the current sidebar view lists it.
@@ -249,10 +255,12 @@ public partial class App : Application
         ApplyTheme(s.Theme);
     }
 
-    /// <summary>Hands the engine settings to the running aria2 (affects running and new downloads).</summary>
+    /// <summary>
+    /// Hands the engine settings to the running aria2 (affects running and new downloads). The download slots
+    /// (MaxConcurrent) are set by the manager's next poll, which adds one per magnet getting info.
+    /// </summary>
     public Task ApplyEngineSettingsAsync(Settings s) => _aria!.Client.ChangeGlobalOptionAsync(new Dictionary<string, string>
     {
-        ["max-concurrent-downloads"] = s.MaxConcurrent.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ["max-overall-download-limit"] = s.SpeedLimitKBps.ToString(System.Globalization.CultureInfo.InvariantCulture) + "K",
         ["split"] = s.Connections.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ["max-connection-per-server"] = s.Connections.ToString(System.Globalization.CultureInfo.InvariantCulture),

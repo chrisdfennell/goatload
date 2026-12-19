@@ -73,6 +73,49 @@ public sealed class TorrentTests
     }
 
     [Fact]
+    public async Task Seeding_NeverTakesADownloadSlot()
+    {
+        var (h, torrent) = await StartAsync(seedRatio: 1.0);
+        await using var _ = h;
+        // One slot: a seeding torrent that counted would keep every other download waiting.
+        h.Settings = h.Settings with { MaxConcurrent = 1 };
+        await h.Aria.DisposeAsync();
+        h.Aria = await Aria2Fixture.StartAsync(maxConcurrent: 1);
+        h.Manager = h.NewManager();
+        var (rec, _) = await h.Manager.AddTorrentFileAsync(torrent);
+        await h.Manager.StartTorrentAsync(rec.Id, [1, 2], h.DownloadDir, start: true);
+        await h.WaitAsync(rec.Id, r => r.Status is DownloadStatus.Seeding or DownloadStatus.Failed or DownloadStatus.Finished);
+        Assert.Equal(DownloadStatus.Seeding, h.Get(rec.Id).Status);
+
+        var plain = await h.Manager.AddAsync(h.File($"/seed/{Name}/a.bin", "plain.bin"), start: true);
+        Assert.Equal(DownloadStatus.Finished, (await h.WaitFinishedAsync(plain.Id)).Status);
+
+        // After a restart the seeding torrent is re-added as running: still no slot taken.
+        await h.Aria.DisposeAsync();
+        h.Aria = await Aria2Fixture.StartAsync(maxConcurrent: 1);
+        h.Manager = h.NewManager();
+        await h.Manager.RestoreAsync();
+        await h.WaitAsync(rec.Id, r => r.Status is DownloadStatus.Seeding or DownloadStatus.Failed or DownloadStatus.Finished, seconds: 30);
+        var plain2 = await h.Manager.AddAsync(h.File($"/seed/{Name}/b.bin", "plain2.bin"), start: true);
+        Assert.Equal(DownloadStatus.Finished, (await h.WaitFinishedAsync(plain2.Id)).Status);
+        Assert.Equal(DownloadStatus.Seeding, h.Get(rec.Id).Status);
+    }
+
+    [Fact]
+    public async Task NameWindowsForbids_RecordUsesAriasFolderName()
+    {
+        await using var h = await Harness.StartAsync();
+        h.Settings = new Settings { DownloadRoot = Path.Combine(h.Root, "root") };
+        var torrent = TorrentBuilder.Build("Show: S01?", [("ep:1.txt", A)], 256 * 1024, h.Server.Url("/seed/"));
+
+        var (rec, _) = await h.Manager.AddTorrentFileAsync(torrent);
+        await h.Manager.StartTorrentAsync(rec.Id, [1], h.DownloadDir, start: false);
+
+        Assert.Equal("Show%3A S01%3F", rec.FileName);
+        Assert.Equal(Path.Combine(h.DownloadDir, "Show%3A S01%3F"), h.Get(rec.Id).FullPath);
+    }
+
+    [Fact]
     public async Task Seeding_AfterRestart_SeedsAgain()
     {
         var (h, torrent) = await StartAsync(seedRatio: 1.0);

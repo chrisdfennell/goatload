@@ -49,6 +49,7 @@ public sealed class Aria2ArgsTests
     [InlineData("--dht-listen-port=51881")]
     [InlineData(@"--dht-file-path=C:\d\dht.dat")]
     [InlineData("--seed-ratio=1.0")]
+    [InlineData("--bt-detach-seed-only=true")]
     [InlineData("--bt-save-metadata=false")]
     [InlineData("--bt-remove-unselected-file=false")]
     [InlineData("--rpc-max-request-size=24M")]

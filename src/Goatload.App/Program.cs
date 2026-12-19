@@ -96,7 +96,7 @@ public static class Program
         {
             if (register) Handlers.Register(Registry.CurrentUser, Environment.ProcessPath!);
             else Handlers.Unregister(Registry.CurrentUser);
-            SHChangeNotify(0x08000000, 0, 0, 0); // SHCNE_ASSOCCHANGED: Explorer re-reads associations
+            AssociationsChanged();
             return 0;
         }
         catch (Exception)
@@ -104,6 +104,9 @@ public static class Program
             return 1;
         }
     }
+
+    /// <summary>SHCNE_ASSOCCHANGED: Explorer re-reads file and protocol associations.</summary>
+    internal static void AssociationsChanged() => SHChangeNotify(0x08000000, 0, 0, 0);
 
     [System.Runtime.InteropServices.DllImport("shell32.dll")]
     private static extern void SHChangeNotify(int eventId, uint flags, nint item1, nint item2);

@@ -75,7 +75,11 @@ public partial class MainWindow : Window
             new Choice("Delete the file too", ChoiceLook.Danger),
             new Choice("Remove from list", ChoiceLook.Primary, IsDefault: true));
         if (answer is not (1 or 2)) return;
-        await _app.Manager.DeleteAsync(row.Id, deleteFiles: answer == 1);
+        var left = await _app.Manager.DeleteAsync(row.Id, deleteFiles: answer == 1);
+        if (left.Count > 0)
+            GoatDialog.Problem(this, "Some files are still there",
+                "The download is off the list, but another program has these open. Close it and delete them yourself.",
+                string.Join(Environment.NewLine, left));
     }
 
     private async void Open_Click(object sender, RoutedEventArgs e) => await OpenSelectedAsync();

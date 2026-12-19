@@ -37,6 +37,7 @@ public static class Aria2Args
         $"--listen-port={c.BtPort}",
         $"--dht-listen-port={c.BtPort}",
         $"--dht-file-path={c.DhtFile}",
+        "--bt-detach-seed-only=true", // seeding torrents never hold one of the max-concurrent-downloads slots
         "--seed-ratio=1.0", // safe default only: each torrent gets its own seed-ratio/seed-time
         "--bt-save-metadata=false",
         "--bt-remove-unselected-file=false",

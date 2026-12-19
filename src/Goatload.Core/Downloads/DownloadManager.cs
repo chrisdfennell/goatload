@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Goatload.Core.Aria2;
 using Goatload.Core.Files;
@@ -47,6 +48,8 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     private readonly Dictionary<long, string> _gidById = [];
     private readonly Dictionary<string, long> _idByGid = [];
     private Dictionary<string, Aria2Status> _lastStatus = [];
+    /// <summary>aria2's max-concurrent-downloads as last set by the poll; 0 = not set on this aria2 yet.</summary>
+    private int _slots;
     private IReadOnlyList<DownloadSnapshot> _current = [];
     private readonly Dictionary<long, List<string>> _notes = [];
     /// <summary>Torrents: bytes uploaded before this aria2 job that aria2 doesn't count itself, per gid.</summary>
@@ -81,6 +84,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         _idByGid.Clear();
         _uploadedBefore.Clear();
         _lastStatus = [];
+        _slots = 0;
         await RestoreAllAsync();
     });
 
@@ -236,7 +240,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             {
                 Kind = DownloadKind.Torrent,
                 Url = "magnet:?xt=urn:btih:" + hash,
-                FileName = FileNames.Sanitize(s.TorrentName ?? hash),
+                FileName = hash, // aria2's own name once its file list is read
                 Dir = dir,
                 Category = Category.Torrents,
                 Status = DownloadStatus.PickingFiles,
@@ -274,7 +278,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         };
         store.Update(r);
         try { await SendTorrentAsync(r, pause: !start); }
-        catch (Aria2Exception e) { store.Update(r with { Status = DownloadStatus.Failed, Error = e.Message }); }
+        catch (Exception e) when (e is Aria2Exception or IOException) { store.Update(r with { Status = DownloadStatus.Failed, Error = e.Message }); }
     });
 
     /// <summary>The picker's Cancel: the paused job, the record and the saved .torrent go; nothing was written.</summary>
@@ -298,10 +302,26 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     {
         Map(r.Id, gid, 0);
         var files = await aria2.GetFilesAsync(gid);
-        r = r with { Status = DownloadStatus.PickingFiles, TotalBytes = files.Sum(f => f.Length), Error = null };
+        r = r with
+        {
+            Status = DownloadStatus.PickingFiles, TotalBytes = files.Sum(f => f.Length), Error = null,
+            FileName = AriaName(r.Dir, files) ?? r.FileName,
+        };
         store.Update(r);
         _filesNeeded.Add((r.Id, files));
         return r;
+    }
+
+    /// <summary>
+    /// The torrent's top folder (or single file) as aria2 writes it under <paramref name="dir"/>: aria2 percent-encodes
+    /// characters Windows forbids ("Show: S01?" becomes "Show%3A S01%3F"), so the name comes from its own paths.
+    /// </summary>
+    private static string? AriaName(string dir, IReadOnlyList<Aria2File> files)
+    {
+        if (files.FirstOrDefault()?.Path is not { Length: > 0 } path) return null;
+        var rel = Path.GetRelativePath(dir, Path.GetFullPath(path));
+        var first = rel.Split(Path.DirectorySeparatorChar)[0];
+        return Path.IsPathRooted(rel) || first is "" or "." or ".." ? null : first;
     }
 
     /// <summary>A magnet's metadata is in: its own record becomes the torrent (no duplicate check, it would find itself).</summary>
@@ -314,7 +334,6 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         r = r with
         {
             InfoHash = s.InfoHash?.ToLowerInvariant() ?? r.InfoHash, TorrentFile = file, Dir = dir,
-            FileName = FileNames.Sanitize(s.TorrentName ?? r.FileName),
         };
         await PickingFilesAsync(r, gid);
     }
@@ -341,6 +360,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             await SendMetadataJobAsync(r);
             return;
         }
+        if (!File.Exists(r.TorrentFile)) throw new FileNotFoundException("The saved .torrent file is gone. Remove this one and add the torrent again.");
         var bytes = await File.ReadAllBytesAsync(r.TorrentFile);
         if (r.Status == DownloadStatus.PickingFiles)
         {
@@ -423,9 +443,10 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     });
 
     // Names of downloads that haven't written their file yet are taken too, so two quick adds never collide.
+    // A torrent's job folder ("dir\Name (2)") is taken too, not only "dir\Name (2)\Name" inside it.
     private HashSet<string> Reserved(long exceptId = 0) => store.ListAll()
         .Where(r => r.Status != DownloadStatus.Finished && r.Id != exceptId)
-        .Select(r => r.FullPath)
+        .SelectMany(r => r.Kind == DownloadKind.Torrent ? [r.FullPath, r.Dir] : new[] { r.FullPath })
         .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Starts queued video jobs, oldest first, up to MaxConcurrent at once. Inside the gate.</summary>
@@ -582,12 +603,20 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         else
         {
             // Failed/Expired jobs are gone from aria2: add again; aria2 continues from the .aria2 control file.
-            await ReAddAsync(r, pause: false);
+            try { await ReAddAsync(r, pause: false); }
+            catch (Exception e) when (e is Aria2Exception or IOException) { store.Update(r with { Status = DownloadStatus.Failed, Error = e.Message }); }
         }
     });
 
-    public Task DeleteAsync(long id, bool deleteFiles) => Locked(async () =>
+    /// <summary>Removes the record and its job; returns the paths that couldn't be deleted (held open by another program).</summary>
+    public Task<IReadOnlyList<string>> DeleteAsync(long id, bool deleteFiles) => Locked<IReadOnlyList<string>>(async () =>
     {
+        var left = new List<string>();
+        async Task Delete(Func<Task> delete, string path)
+        {
+            try { await delete(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { left.Add(path); }
+        }
         await StopVideoAsync(id);
         var r = store.Get(id);
         if (_gidById.Remove(id, out var gid))
@@ -601,17 +630,19 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         if (r?.Kind == DownloadKind.Video)
         {
             // Parts without their record are useless, and a later job with the same name would take them as its own.
-            await DeleteDirWithRetryAsync(VideoJobRunner.WorkDir(r.Dir, Path.GetFileNameWithoutExtension(r.FileName)));
-            if (deleteFiles && r.Status == DownloadStatus.Finished) await DeleteWithRetryAsync(r.FullPath);
+            var work = VideoJobRunner.WorkDir(r.Dir, Path.GetFileNameWithoutExtension(r.FileName));
+            await Delete(() => DeleteDirWithRetryAsync(work), work);
+            if (deleteFiles && r.Status == DownloadStatus.Finished) await Delete(() => DeleteWithRetryAsync(r.FullPath), r.FullPath);
         }
         // A torrent not started yet has no files of its own; its name may be someone else's folder.
         else if (deleteFiles && r != null && (r.Kind != DownloadKind.Torrent || r.SelectedFiles != null))
         {
-            await DeleteWithRetryAsync(r.FullPath, folder: r.Kind == DownloadKind.Torrent);
-            await DeleteWithRetryAsync(r.FullPath + ".aria2");
+            await Delete(() => DeleteWithRetryAsync(r.FullPath, folder: r.Kind == DownloadKind.Torrent), r.FullPath);
+            await Delete(() => DeleteWithRetryAsync(r.FullPath + ".aria2"), r.FullPath + ".aria2");
         }
-        if (r?.TorrentFile != null) await DeleteWithRetryAsync(r.TorrentFile);
+        if (r?.TorrentFile is { } torrent) await Delete(() => DeleteWithRetryAsync(torrent), torrent);
         PumpVideos();
+        return left;
     });
 
     public Task PollOnceAsync() => Locked(async () =>
@@ -663,6 +694,14 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             if (u != r) store.Update(u);
         }
         PumpVideos();
+
+        // A magnet getting info holds an aria2 slot (seeds don't: bt-detach-seed-only), so each gets one more.
+        var slots = Math.Max(1, settings().MaxConcurrent) + store.ListUnfinished().Count(r => r.Status == DownloadStatus.GettingInfo);
+        if (slots != _slots)
+        {
+            await aria2.ChangeGlobalOptionAsync(new Dictionary<string, string> { ["max-concurrent-downloads"] = slots.ToString(CultureInfo.InvariantCulture) });
+            _slots = slots;
+        }
     });
 
     private static DownloadRecord Apply(DownloadRecord r, Aria2Status s, DateTimeOffset now) => s.Status switch

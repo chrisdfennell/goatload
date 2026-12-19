@@ -256,6 +256,102 @@ public sealed class TorrentFlowTests : IDisposable
         Assert.Empty(_store.ListAll());
     }
 
+    [Fact]
+    public async Task TorrentName_IsAriasOwnFolder_DeleteRemovesOnlyThat()
+    {
+        // aria2 percent-encodes what Windows forbids: "Show: S01?" is written as "Show%3A S01%3F".
+        _aria.TorrentName = "Show: S01?";
+        var (rec, _) = await _mgr.AddTorrentFileAsync(FakeAria2.Torrent(Hash));
+        Assert.Equal("Show%3A S01%3F", rec.FileName);
+        var dir = Path.Combine(_root, "pick");
+        await _mgr.StartTorrentAsync(rec.Id, [1, 2], dir, start: true);
+        var r = _store.Get(rec.Id)!;
+        var ariaFolder = Path.Combine(dir, "Show%3A S01%3F");
+        Assert.Equal(ariaFolder, r.FullPath);
+        Directory.CreateDirectory(ariaFolder);
+        File.WriteAllText(Path.Combine(ariaFolder, "a.bin"), "x");
+        var other = Path.Combine(dir, "Show_ S01_", "keep.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+        File.WriteAllText(other, "keep");
+
+        await _mgr.DeleteAsync(rec.Id, deleteFiles: true);
+
+        Assert.False(Directory.Exists(ariaFolder));
+        Assert.True(File.Exists(other));
+        Assert.Empty(_store.ListAll());
+    }
+
+    [Fact]
+    public async Task TorrentName_ExistingAriaFolder_GoesToSuffixedFolder()
+    {
+        _aria.TorrentName = "Show: S01?";
+        var dir = Path.Combine(_root, "pick");
+        Directory.CreateDirectory(Path.Combine(dir, "Show%3A S01%3F"));
+        var (rec, _) = await _mgr.AddTorrentFileAsync(FakeAria2.Torrent(Hash));
+
+        await _mgr.StartTorrentAsync(rec.Id, [1], dir, start: true);
+
+        Assert.Equal(Path.Combine(dir, "Show%3A S01%3F (2)", "Show%3A S01%3F"), _store.Get(rec.Id)!.FullPath);
+    }
+
+    [Fact]
+    public async Task SameName_StartedBeforeFoldersExist_NeverShareASuffixedFolder()
+    {
+        var dir = Path.Combine(_root, "pick");
+        Directory.CreateDirectory(Path.Combine(dir, "Thing")); // someone else's folder
+        var a = await _mgr.AddTorrentFileAsync(FakeAria2.Torrent(new string('a', 40)));
+        var b = await _mgr.AddTorrentFileAsync(FakeAria2.Torrent(new string('b', 40)));
+
+        await _mgr.StartTorrentAsync(a.Record.Id, [1], dir, start: true);
+        await _mgr.StartTorrentAsync(b.Record.Id, [1], dir, start: true);
+
+        Assert.Equal(Path.Combine(dir, "Thing (2)", "Thing"), _store.Get(a.Record.Id)!.FullPath);
+        Assert.Equal(Path.Combine(dir, "Thing (3)", "Thing"), _store.Get(b.Record.Id)!.FullPath);
+    }
+
+    [Fact]
+    public async Task GettingInfo_GetsItsOwnSlot()
+    {
+        await _mgr.AddMagnetAsync($"magnet:?xt=urn:btih:{Hash}");
+        await _mgr.PollOnceAsync();
+        Assert.Equal("4", _aria.Global["max-concurrent-downloads"]);
+
+        _aria.CompleteMetadata(_aria.Jobs.Single().Gid, Hash);
+        await _mgr.PollOnceAsync();
+        Assert.Equal("3", _aria.Global["max-concurrent-downloads"]);
+    }
+
+    [Fact]
+    public async Task DeleteWithFiles_FileInUse_RecordAndTorrentGone_LeftoverReported()
+    {
+        var (rec, _) = await _mgr.AddTorrentFileAsync(FakeAria2.Torrent(Hash));
+        await _mgr.StartTorrentAsync(rec.Id, [1, 2], Path.Combine(_root, "pick"), start: true);
+        var r = _store.Get(rec.Id)!;
+        Directory.CreateDirectory(r.FullPath);
+
+        IReadOnlyList<string> left;
+        using (File.Create(Path.Combine(r.FullPath, "a.bin"))) // held open, as a player would
+            left = await _mgr.DeleteAsync(r.Id, deleteFiles: true);
+
+        Assert.Equal([r.FullPath], left);
+        Assert.Empty(_store.ListAll());
+        Assert.False(File.Exists(r.TorrentFile));
+    }
+
+    [Fact]
+    public async Task Resume_TorrentFileGone_MarkedFailed()
+    {
+        var id = InsertTorrent(DownloadStatus.Failed, total: 100, uploaded: 0);
+        File.Delete(Path.Combine(TorrentsDir, Hash + ".torrent"));
+
+        await _mgr.ResumeAsync(id);
+
+        var r = _store.Get(id)!;
+        Assert.Equal(DownloadStatus.Failed, r.Status);
+        Assert.Contains(".torrent", r.Error);
+        Assert.Empty(_aria.Jobs);
+    }
+
     private long InsertTorrent(DownloadStatus status, long total, long uploaded)
     {
         Directory.CreateDirectory(TorrentsDir);

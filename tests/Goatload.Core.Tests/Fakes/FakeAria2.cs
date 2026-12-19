@@ -92,11 +92,25 @@ public sealed class FakeAria2 : IAria2
         return Task.CompletedTask;
     }
 
-    public Task<IReadOnlyList<Aria2File>> GetFilesAsync(string gid) => Task.FromResult(Files);
+    /// <summary>Like aria2 1.37 on Windows: "&lt;dir&gt;/&lt;name&gt;/&lt;file&gt;", characters Windows forbids percent-encoded.</summary>
+    public Task<IReadOnlyList<Aria2File>> GetFilesAsync(string gid)
+    {
+        var j = Jobs.Single(x => x.Gid == gid);
+        var root = ((string)j.Options["dir"]).Replace('\\', '/').TrimEnd('/') + "/" + Encode(j.Name ?? "") + "/";
+        return Task.FromResult<IReadOnlyList<Aria2File>>([.. Files.Select(f => f with { Path = root + f.Path })]);
+    }
+
+    private static string Encode(string s) => string.Concat(s.Select(c => "<>:\"|?*".Contains(c) ? $"%{(int)c:X2}" : c.ToString()));
+
+    public Dictionary<string, string> Global { get; } = [];
 
     public Task ChangeOptionAsync(string gid, IReadOnlyDictionary<string, string> o) => Task.CompletedTask;
 
-    public Task ChangeGlobalOptionAsync(IReadOnlyDictionary<string, string> o) => Task.CompletedTask;
+    public Task ChangeGlobalOptionAsync(IReadOnlyDictionary<string, string> o)
+    {
+        foreach (var (k, v) in o) Global[k] = v;
+        return Task.CompletedTask;
+    }
     public Task<string> GetVersionAsync() => Task.FromResult("1.37.0");
     public Task ShutdownAsync() => Task.CompletedTask;
 }

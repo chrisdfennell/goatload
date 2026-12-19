@@ -88,10 +88,11 @@ public partial class SettingsWindow : Window
         try
         {
             Handlers.Register(Registry.CurrentUser, Environment.ProcessPath!);
+            Program.AssociationsChanged();
             if (Handlers.State(Registry.CurrentUser, Environment.ProcessPath!) == HandlerState.TakenByOther)
                 Process.Start(new ProcessStartInfo("ms-settings:defaultapps") { UseShellExecute = true });
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
         {
             ErrorText.Text = "Couldn't register Goatload for torrents: " + ex.Message;
         }
