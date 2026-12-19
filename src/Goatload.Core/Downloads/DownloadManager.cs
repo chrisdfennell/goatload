@@ -680,11 +680,17 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         store.Delete(id);
         // Held before it ever ran: nothing on the drive is its own (its name was picked without seeing the drive).
         if (r?.Error == NeverSent) deleteFiles = false;
+        // Finished rows don't hold their name: a newer row may have taken it since. Its files are that row's now.
+        var others = store.ListAll().SelectMany(o => o.Kind == DownloadKind.Torrent ? [o.FullPath, o.Dir] : new[] { o.FullPath }).ToList();
+        var taken = r != null && others.Any(p => string.Equals(p, r.FullPath, StringComparison.OrdinalIgnoreCase)
+            || p.StartsWith(r.FullPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        if (taken) deleteFiles = false;
         if (r is { Kind: DownloadKind.Video } && r.Error != NeverSent)
         {
             // Parts without their record are useless, and a later job with the same name would take them as its own.
+            // A finished one has none left: a work folder of its name belongs to a newer job.
             var work = VideoJobRunner.WorkDir(r.Dir, Path.GetFileNameWithoutExtension(r.FileName));
-            await Delete(() => DeleteDirWithRetryAsync(work), work);
+            if (r.Status != DownloadStatus.Finished && !taken) await Delete(() => DeleteDirWithRetryAsync(work), work);
             if (deleteFiles && r.Status == DownloadStatus.Finished) await Delete(() => DeleteWithRetryAsync(r.FullPath), r.FullPath);
         }
         // A torrent not started yet has no files of its own; its name may be someone else's folder.

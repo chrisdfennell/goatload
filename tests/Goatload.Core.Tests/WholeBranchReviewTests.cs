@@ -143,6 +143,51 @@ public sealed class WholeBranchReviewTests : IDisposable
         Assert.Equal("a (2).zip", Assert.Single(_aria.Jobs).Options["out"]);
     }
 
+    // Finding 5: deleting a row never deletes what a newer row of the same name owns.
+
+    [Fact]
+    public async Task Delete_FinishedRow_NameReusedByNewerRow_LeavesItsFiles()
+    {
+        var old = Insert("a.zip", DownloadStatus.Finished, done: 10, total: 10); // its file was moved away by Chris
+        Insert("a.zip", DownloadStatus.Paused, done: 4);
+        File.WriteAllText(Path.Combine(Dl, "a.zip"), "newer");
+        File.WriteAllText(Path.Combine(Dl, "a.zip.aria2"), "newer control");
+
+        var left = await _mgr.DeleteAsync(old, deleteFiles: true);
+
+        Assert.Empty(left);
+        Assert.Null(_store.Get(old));
+        Assert.Equal("newer", File.ReadAllText(Path.Combine(Dl, "a.zip")));
+        Assert.True(File.Exists(Path.Combine(Dl, "a.zip.aria2")));
+    }
+
+    [Fact]
+    public async Task Delete_FinishedVideo_NewerVideoOfSameName_KeepsItsPieces()
+    {
+        var old = Insert("clip.mp4", DownloadStatus.Finished, done: 10, total: 10, kind: DownloadKind.Video);
+        Insert("clip.mp4", DownloadStatus.Paused, kind: DownloadKind.Video);
+        var work = Video.VideoJobRunner.WorkDir(Dl, "clip");
+        Directory.CreateDirectory(work);
+        File.WriteAllText(Path.Combine(work, "clip.f137.mp4.part"), "newer pieces");
+
+        await _mgr.DeleteAsync(old, deleteFiles: false);
+
+        Assert.Equal("newer pieces", File.ReadAllText(Path.Combine(work, "clip.f137.mp4.part")));
+    }
+
+    [Fact]
+    public async Task Delete_UnfinishedVideo_StillDeletesItsWorkFolder()
+    {
+        var id = Insert("clip.mp4", DownloadStatus.Paused, kind: DownloadKind.Video);
+        var work = Video.VideoJobRunner.WorkDir(Dl, "clip");
+        Directory.CreateDirectory(work);
+        File.WriteAllText(Path.Combine(work, "clip.f137.mp4.part"), "pieces");
+
+        await _mgr.DeleteAsync(id, deleteFiles: false);
+
+        Assert.False(Directory.Exists(work));
+    }
+
     internal static string RepoRoot()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
