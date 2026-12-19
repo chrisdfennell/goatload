@@ -11,7 +11,7 @@ public sealed class NativeHostRegistrationTests : IDisposable
     private const string EdgeKey = @"Software\Microsoft\Edge\NativeMessagingHosts\com.goatload.host";
     private const string ChromeKey = @"Software\Google\Chrome\NativeMessagingHosts\com.goatload.host";
 
-    private readonly string _path = @"Software\Goatload.Tests\" + Guid.NewGuid().ToString("N");
+    private readonly string _path = @"Software\Goatload.Tests-" + Guid.NewGuid().ToString("N");
     private readonly RegistryKey _root;
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "goatload-nh-" + Guid.NewGuid().ToString("N"));
     private string ManifestPath => Path.Combine(_dir, "com.goatload.host.json");
@@ -22,8 +22,6 @@ public sealed class NativeHostRegistrationTests : IDisposable
     {
         _root.Dispose();
         Registry.CurrentUser.DeleteSubKeyTree(_path, throwOnMissingSubKey: false);
-        using (var parent = Registry.CurrentUser.OpenSubKey(@"Software\Goatload.Tests"))
-            if (parent is { SubKeyCount: 0, ValueCount: 0 }) Registry.CurrentUser.DeleteSubKey(@"Software\Goatload.Tests", false);
         try { Directory.Delete(_dir, true); } catch { }
     }
 

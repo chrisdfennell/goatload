@@ -5,7 +5,7 @@ namespace Goatload.Core.Tests;
 
 public sealed class AutostartTests : IDisposable
 {
-    private readonly string _path = @"Software\Goatload.Tests\" + Guid.NewGuid().ToString("N");
+    private readonly string _path = @"Software\Goatload.Tests-" + Guid.NewGuid().ToString("N");
     private readonly RegistryKey _root;
 
     public AutostartTests() => _root = Registry.CurrentUser.CreateSubKey(_path);
@@ -14,8 +14,6 @@ public sealed class AutostartTests : IDisposable
     {
         _root.Dispose();
         Registry.CurrentUser.DeleteSubKeyTree(_path, throwOnMissingSubKey: false);
-        using var parent = Registry.CurrentUser.OpenSubKey(@"Software\Goatload.Tests", writable: true);
-        if (parent is { SubKeyCount: 0, ValueCount: 0 }) Registry.CurrentUser.DeleteSubKey(@"Software\Goatload.Tests", false);
     }
 
     private object? RunValue()
