@@ -78,8 +78,8 @@ public sealed class MessagesTests
     public void Catch_SanitizesFileName(string name)
     {
         Assert.True(Messages.TryParseCatch(Catch(o => o["filename"] = name), out var r, out _));
-        Assert.DoesNotContain('\\', r!.FileName);
-        Assert.DoesNotContain('/', r.FileName);
+        Assert.DoesNotContain('\\', r!.FileName!);
+        Assert.DoesNotContain('/', r.FileName!);
         Assert.EndsWith("evil.exe", r.FileName);
         Assert.False(r.FileName!.StartsWith('.'));
     }
@@ -159,10 +159,10 @@ public sealed class HeaderInjectionTests
     {
         var json = """{"type":"catch","url":"https://x.test/a","cookies":"a=b\r\nX-Evil: 1","userAgent":"UA\n2","referrer":"https://x.test/\r\nX: y","mime":"a/b\r\n"}""";
         Assert.True(Messages.TryParseCatch(System.Text.Json.JsonDocument.Parse(json).RootElement, out var r, out _));
-        Assert.DoesNotContain('\n', r!.Cookies);
-        Assert.DoesNotContain('\r', r.Cookies);
-        Assert.DoesNotContain('\n', r.UserAgent);
-        Assert.DoesNotContain('\n', r.Mime);
+        Assert.DoesNotContain('\n', r!.Cookies!);
+        Assert.DoesNotContain('\r', r.Cookies!);
+        Assert.DoesNotContain('\n', r.UserAgent!);
+        Assert.DoesNotContain('\n', r.Mime!);
         Assert.True(r.Referrer == null || !r.Referrer.OriginalString.Contains('\n'));
     }
 }

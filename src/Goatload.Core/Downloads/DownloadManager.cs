@@ -14,7 +14,10 @@ public sealed record DownloadSnapshot(DownloadRecord Record, long SpeedBps, int 
 /// Owns the link between store records and aria2 jobs. GIDs live only in memory: after a restart
 /// <see cref="RestoreAsync"/> re-adds every unfinished record from the store.
 /// </summary>
+// settings is part of the planned constructor (later milestones read it); M1's engine options are global in aria2.
+#pragma warning disable CS9113
 public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Settings> settings, TimeProvider time)
+#pragma warning restore CS9113
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<long, string> _gidById = [];
