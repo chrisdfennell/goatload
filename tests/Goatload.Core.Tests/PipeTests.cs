@@ -47,3 +47,22 @@ public sealed class PipeTests
         Assert.Equal("{\"x\":1}", Encoding.UTF8.GetString(ok!));
     }
 }
+
+public sealed class PipeStopTests
+{
+    [Fact]
+    public async Task Pipe_StopDuringRequest_StillReplies()
+    {
+        var name = "Goatload-test-" + Guid.NewGuid().ToString("N");
+        PipeServer? server = null;
+        server = new PipeServer(name, async m =>
+        {
+            var stop = server!.DisposeAsync(); // the request itself stops the server, like "quit"
+            await Task.Delay(50);
+            return m;
+        });
+        server.Start();
+        var reply = await PipeClient.SendAsync(name, "{\"type\":\"quit\"}"u8.ToArray(), TimeSpan.FromSeconds(2));
+        Assert.NotNull(reply);
+    }
+}

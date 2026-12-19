@@ -33,8 +33,10 @@ public sealed class PipeServer(string name, Func<byte[], Task<byte[]>> handle) :
         {
             try
             {
+                // Stopping cancels the wait for the next request, never a reply already being written
+                // (a "quit" request stops the server and must still get its answer).
                 while (await Framing.ReadAsync(pipe, ct) is { } msg)
-                    await Framing.WriteAsync(pipe, await handle(msg), ct);
+                    await Framing.WriteAsync(pipe, await handle(msg), CancellationToken.None);
             }
             catch (Exception e) when (e is InvalidDataException or IOException or OperationCanceledException or ObjectDisposedException) { }
         }

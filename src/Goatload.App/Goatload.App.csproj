@@ -8,10 +8,17 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Goatload</AssemblyName>
     <RootNamespace>Goatload.App</RootNamespace>
+    <StartupObject>Goatload.App.Program</StartupObject>
+    <ApplicationIcon>goatload.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+    <Resource Include="goatload.ico" />
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
     <ProjectReference Include="..\Goatload.Core\Goatload.Core.csproj" />
   </ItemGroup>
 </Project>

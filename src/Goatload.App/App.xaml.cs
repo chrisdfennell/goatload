@@ -1,13 +1,158 @@
-﻿using System.Configuration;
-using System.Data;
 using System.Windows;
+using System.Windows.Shell;
+using System.Windows.Threading;
+using Goatload.Core;
+using Goatload.Core.Aria2;
+using Goatload.Core.Downloads;
+using Goatload.Core.Ipc;
+using Goatload.Core.Store;
 
 namespace Goatload.App;
 
-/// <summary>
-/// Interaction logic for App.xaml
-/// </summary>
 public partial class App : Application
 {
-}
+    private readonly string[] _args;
+    private readonly SettingsStore _settingsStore = new(AppPaths.Data);
+    private readonly Dictionary<long, DownloadStatus> _lastStatus = [];
+    private Aria2Process? _aria;
+    private DownloadStore? _store;
+    private PipeServer? _pipe;
+    private DispatcherTimer? _timer;
+    private MainWindow? _main;
+    private bool _polling;
+    private bool _quitting;
 
+    public App(string[] args) => _args = args;
+
+    public static new App Current => (App)Application.Current;
+    public Settings Settings { get; private set; } = new();
+    public DownloadManager Manager { get; private set; } = null!;
+    public Tray Tray { get; private set; } = null!;
+    public IReadOnlyList<string> Aria2Output => _aria?.RecentOutput ?? [];
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        try
+        {
+            Settings = _settingsStore.Load();
+            ApplyTheme(Settings.Theme);
+
+            var aria2c = ToolPaths.Find("aria2c.exe");
+            if (aria2c == null)
+            {
+                MessageBox.Show("Goatload can't find aria2c.exe next to it (tools\\aria2). Reinstall Goatload, or run scripts\\get-tools.ps1 in the source folder.",
+                    "Goatload", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+                return;
+            }
+            var (port, secret) = Aria2Process.NewEndpoint();
+            _aria = await Aria2Process.StartAsync(aria2c,
+                new Aria2Config(port, secret, Environment.ProcessId, Settings.Connections, Settings.MaxConcurrent, Settings.SpeedLimitKBps));
+            _store = new DownloadStore(Path.Combine(AppPaths.Data, "goatload.db"));
+            Manager = new DownloadManager(_store, _aria.Client, () => Settings, TimeProvider.System);
+            Manager.Changed += list => Dispatcher.InvokeAsync(() => OnChanged(list));
+            foreach (var r in _store.ListAll()) _lastStatus[r.Id] = r.Status;
+
+            Tray = new Tray(this);
+            _pipe = new PipeServer(PipeNames.ForCurrentUser(), new MessageRouter(this).HandleAsync);
+            _pipe.Start();
+
+            await Manager.RestoreAsync();
+            _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
+            _timer.Tick += async (_, _) => await PollAsync();
+            _timer.Start();
+
+            if (!_args.Contains("--tray")) ShowMain();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Goatload couldn't start: " + ex.Message, "Goatload", MessageBoxButton.OK, MessageBoxImage.Error);
+            await ShutdownEnginesAsync();
+            Shutdown(1);
+        }
+    }
+
+    private async Task PollAsync()
+    {
+        if (_polling || _quitting) return;
+        _polling = true;
+        try { await Manager.PollOnceAsync(); }
+        catch (Exception) { } // aria2 busy or restarting; the next tick tries again
+        finally { _polling = false; }
+    }
+
+    private void OnChanged(IReadOnlyList<DownloadSnapshot> list)
+    {
+        long total = 0;
+        foreach (var s in list)
+        {
+            total += s.SpeedBps;
+            var was = _lastStatus.GetValueOrDefault(s.Record.Id, s.Record.Status);
+            if (was != DownloadStatus.Finished && s.Record.Status == DownloadStatus.Finished)
+                Tray.Notify("Download finished", s.Record.FileName);
+            _lastStatus[s.Record.Id] = s.Record.Status;
+        }
+        Tray.SetSpeed(total);
+        _main?.Model.Update(list, total);
+    }
+
+    public void OnArgs(string[] args)
+    {
+        if (!args.Contains("--tray")) ShowMain();
+    }
+
+    public void ShowMain()
+    {
+        _main ??= new MainWindow(this);
+        _main.Show();
+        if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
+        _main.Activate();
+        _main.Model.Update(Manager.Current, Manager.TotalSpeedBps);
+    }
+
+    public void ShowAddUrl() => new AddUrlWindow(this).Show();
+
+    public void ShowSettings(Window owner) => new SettingsWindow(this) { Owner = owner }.ShowDialog();
+
+    public void ShowCatchBox(CatchRequest req) => new CatchWindow(req, Manager, Settings).Show();
+
+    public async Task PauseAllAsync()
+    {
+        foreach (var s in Manager.Current.Where(s => s.Record.Status is DownloadStatus.Queued or DownloadStatus.Downloading))
+            await Manager.PauseAsync(s.Record.Id);
+    }
+
+    public void SaveSettings(Settings s)
+    {
+        _settingsStore.Save(s);
+        Settings = s;
+        ApplyTheme(s.Theme);
+    }
+
+    public void ApplyTheme(string name)
+    {
+        var dict = new ResourceDictionary { Source = new Uri($"Themes/{(name == "Hayloft" ? "Hayloft" : "Dusk")}.xaml", UriKind.Relative) };
+        Resources.MergedDictionaries[0] = dict;
+        foreach (Window w in Windows) WindowLook.Apply(w);
+    }
+
+    public async void Quit()
+    {
+        if (_quitting) return;
+        _quitting = true;
+        _timer?.Stop();
+        foreach (Window w in Windows) w.Hide();
+        await ShutdownEnginesAsync();
+        Shutdown();
+    }
+
+    private async Task ShutdownEnginesAsync()
+    {
+        if (_pipe != null) await _pipe.DisposeAsync();
+        // Graceful aria2 shutdown writes the .aria2 control files, so everything resumes next time.
+        if (_aria != null) await _aria.DisposeAsync();
+        _store?.Dispose();
+        Tray?.Dispose();
+    }
+}

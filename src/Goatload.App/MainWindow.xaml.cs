@@ -1,23 +1,109 @@
-﻿using System.Text;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using System.Windows.Shell;
+using Goatload.Core.Store;
 
 namespace Goatload.App;
 
-/// <summary>
-/// Interaction logic for MainWindow.xaml
-/// </summary>
 public partial class MainWindow : Window
 {
-    public MainWindow()
+    private readonly App _app;
+    public MainViewModel Model { get; } = new();
+
+    public MainWindow(App app)
     {
+        _app = app;
         InitializeComponent();
+        DataContext = Model;
+        GoatMark.Data = GoatArt.Mark;
+        EmptyGoat.Data = GoatArt.Mark;
+        WindowLook.Attach(this);
+        Model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.AnyActive))
+                TaskbarItemInfo.ProgressState = Model.AnyActive ? TaskbarItemProgressState.Normal : TaskbarItemProgressState.None;
+            if (e.PropertyName is nameof(MainViewModel.Selected) or nameof(MainViewModel.TotalSpeed)) RefreshLog();
+        };
+        InputBindings.Add(new KeyBinding(new RelayCommand(() => _app.ShowAddUrl()), Key.N, ModifierKeys.Control));
     }
+
+    // Closing the window keeps Goatload in the tray.
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        e.Cancel = true;
+        Hide();
+    }
+
+    private void RefreshLog()
+    {
+        if (Model.Selected is not { } row) return;
+        var lines = _app.Manager.Notes(row.Id).Concat(_app.Aria2Output.TakeLast(6));
+        var text = string.Join(Environment.NewLine, lines);
+        if (LogBox.Text != text) LogBox.Text = text;
+    }
+
+    private void Sidebar_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Sidebar.SelectedItem is ListBoxItem { Tag: string view }) Model.SelectedView = view;
+    }
+
+    private void Add_Click(object sender, RoutedEventArgs e) => _app.ShowAddUrl();
+    private void Settings_Click(object sender, RoutedEventArgs e) => _app.ShowSettings(this);
+
+    private async void Resume_Click(object sender, RoutedEventArgs e)
+    {
+        if (Model.Selected is { } row) await _app.Manager.ResumeAsync(row.Id);
+    }
+
+    private async void Pause_Click(object sender, RoutedEventArgs e)
+    {
+        if (Model.Selected is { } row) await _app.Manager.PauseAsync(row.Id);
+    }
+
+    private async void Delete_Click(object sender, RoutedEventArgs e) => await DeleteSelectedAsync();
+
+    private async Task DeleteSelectedAsync()
+    {
+        if (Model.Selected is not { } row) return;
+        var answer = MessageBox.Show(this, $"Delete the file too?\n\n{row.Record.FileName}", "Delete download",
+            MessageBoxButton.YesNoCancel, MessageBoxImage.None, MessageBoxResult.No);
+        if (answer == MessageBoxResult.Cancel) return;
+        await _app.Manager.DeleteAsync(row.Id, deleteFiles: answer == MessageBoxResult.Yes);
+    }
+
+    private void Open_Click(object sender, RoutedEventArgs e) => OpenSelected();
+
+    private void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (Model.Selected is not { } row) return;
+        if (File.Exists(row.Record.FullPath))
+            Process.Start("explorer.exe", $"/select,\"{row.Record.FullPath}\"");
+        else if (Directory.Exists(row.Record.Dir))
+            Process.Start("explorer.exe", $"\"{row.Record.Dir}\"");
+    }
+
+    private void OpenSelected()
+    {
+        var r = Model.Selected?.Record;
+        if (r is { Status: DownloadStatus.Finished } && File.Exists(r.FullPath))
+            Process.Start(new ProcessStartInfo(r.FullPath) { UseShellExecute = true });
+    }
+
+    private void List_MouseDoubleClick(object sender, MouseButtonEventArgs e) => OpenSelected();
+
+    private async void List_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete) await DeleteSelectedAsync();
+        else if (e.Key == Key.Enter) OpenSelected();
+    }
+}
+
+public sealed class RelayCommand(Action run) : ICommand
+{
+    public event EventHandler? CanExecuteChanged { add { } remove { } }
+    public bool CanExecute(object? parameter) => true;
+    public void Execute(object? parameter) => run();
 }
