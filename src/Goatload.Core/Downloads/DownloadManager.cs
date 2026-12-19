@@ -330,6 +330,13 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         _filesNeeded.Add((id, await aria2.GetFilesAsync(gid)));
     });
 
+    /// <summary>A waiting torrent's files (the picker's list), or null when it isn't waiting in PickingFiles.</summary>
+    public Task<IReadOnlyList<Aria2File>?> PickingFilesOfAsync(long id) => Locked<IReadOnlyList<Aria2File>?>(async () =>
+        store.Get(id) is { Status: DownloadStatus.PickingFiles } && _gidById.TryGetValue(id, out var gid) ? await aria2.GetFilesAsync(gid) : null);
+
+    /// <summary>Every record as stored now (newer than <see cref="Current"/> until the next poll).</summary>
+    public Task<IReadOnlyList<DownloadRecord>> RecordsAsync() => Locked(() => Task.FromResult(store.ListAll()));
+
     private static Dictionary<string, object> PausedIn(string dir) => new() { ["pause"] = "true", ["dir"] = dir };
 
     // aria2 reads seed-ratio 0.0 as "seed forever", so a paid-up torrent stops when finished instead.

@@ -70,6 +70,13 @@ public static partial class NativeHostRegistration
         RemoveFirefox(hkcu, manifestDir);
     }
 
+    /// <summary>Which browsers have Goatload's native host registered for this user.</summary>
+    public static IReadOnlyList<(string Browser, bool Registered)> Status(RegistryKey hkcu)
+    {
+        bool Has(string key) { using var k = hkcu.OpenSubKey(key); return k?.GetValue(null) is string path && File.Exists(path); }
+        return [("Edge", Has(ChromiumKeys[0])), ("Chrome", Has(ChromiumKeys[1])), ("Firefox", Has(FirefoxKey))];
+    }
+
     private static void RemoveFirefox(RegistryKey hkcu, string manifestDir)
     {
         hkcu.DeleteSubKeyTree(FirefoxKey, throwOnMissingSubKey: false);
