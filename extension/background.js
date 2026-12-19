@@ -88,6 +88,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // A <video src> that is itself a playlist counts as that kind; anything else is a direct file.
     noteStream(sender.tab.id, { url: msg.url, kind: classify(msg.url, "") ?? "file", size: null });
   }
+  if (msg?.type === "sawPlayer" && sender.tab?.id >= 0 && /^https?:/i.test(sender.url || "")) {
+    // The frame's own URL: for an embedded player that's the embed page yt-dlp knows.
+    noteStream(sender.tab.id, { url: sender.url, kind: "page", size: null });
+  }
   if (msg?.type === "grabVideo" && sender.tab?.id >= 0) {
     // The button over a playing video: that video's src goes first when it's a real URL.
     const src = typeof msg.src === "string" && /^https?:/i.test(msg.src) ? msg.src : null;

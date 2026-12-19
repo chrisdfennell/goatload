@@ -58,3 +58,23 @@ test("private defaults false", () => {
 test("cookieUrls: page plus each stream origin, once", () => {
   assert.deepEqual(cookieUrls("https://media.test/watch/1", base().streams), ["https://media.test/watch/1", "https://cdn.media.test/"]);
 });
+
+// A page whose player plays a blob: (MSE) stream, like YouTube: the page itself is the video, for yt-dlp.
+test("a page entry becomes the pageUrl and is never sent as a stream", () => {
+  const m = buildVideoMessage({
+    ...base(),
+    pageUrl: "https://media.test/feed",
+    streams: [{ url: "https://player.media.test/embed/7", kind: "page", size: null }, ...base().streams],
+    clicked: "https://player.media.test/embed/7",
+  });
+  assert.equal(m.pageUrl, "https://player.media.test/embed/7");
+  assert.ok(m.streams.every((s) => s.kind !== "page"));
+  assert.ok(m.streams.every((s) => !s.clicked));
+  assert.equal(m.streams.length, 2);
+});
+
+test("page entries are dropped when nothing is clicked", () => {
+  const m = buildVideoMessage({ ...base(), streams: [{ url: "https://media.test/watch/1", kind: "page", size: null }] });
+  assert.equal(m.pageUrl, "https://media.test/watch/1");
+  assert.deepEqual(m.streams, []);
+});

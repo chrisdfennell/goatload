@@ -1,9 +1,16 @@
-// Tells the extension about <video> elements whose source is a plain http(s) URL (blob: players are found by the network sniffer).
+// Tells the extension about <video> elements whose source is a plain http(s) URL (a blob: player reports its page).
 (() => {
   const seen = new Set();
   const report = (v) => {
     const url = v?.currentSrc || v?.src;
-    if (!url || seen.has(url) || !/^https?:/i.test(url)) return;
+    if (!url || seen.has(url)) return;
+    if (/^blob:/i.test(url)) {
+      // An MSE player (YouTube and most big sites): its segments aren't whole videos, so offer the page itself.
+      seen.add(url);
+      chrome.runtime.sendMessage({ type: "sawPlayer" }).catch(() => {});
+      return;
+    }
+    if (!/^https?:/i.test(url)) return;
     seen.add(url);
     chrome.runtime.sendMessage({ type: "sawVideo", url }).catch(() => {});
   };

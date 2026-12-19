@@ -1,4 +1,4 @@
-const KIND = { hls: "HLS", dash: "DASH", file: "File" };
+const KIND = { hls: "HLS", dash: "DASH", file: "File", page: "Page" };
 const $ = (id) => document.getElementById(id);
 
 function size(bytes) {

@@ -12,8 +12,14 @@ const pickStream = (s) => ({ url: s.url, kind: s.kind, size: s.size ?? null });
  * <video>'s src) that goes first even if it wasn't sniffed.
  */
 export function buildVideoMessage({ pageUrl, title, streams = [], cookies = [], userAgent, window, private: isPrivate, clicked }) {
-  const first = typeof clicked === "string" ? streams.find((s) => s.url === clicked) : clicked;
-  const ordered = first ? [first, ...streams.filter((s) => s.url !== first.url)] : streams;
+  let first = typeof clicked === "string" ? streams.find((s) => s.url === clicked) : clicked;
+  // A "page" entry is a blob: (MSE) player's page, e.g. YouTube: that page is what yt-dlp opens, never a stream.
+  if (first?.kind === "page") {
+    pageUrl = first.url;
+    first = null;
+  }
+  const real = streams.filter((s) => s.kind !== "page");
+  const ordered = first ? [first, ...real.filter((s) => s.url !== first.url)] : real;
   const seen = new Set();
   const unique = cookies.filter((c) => {
     const k = `${c.domain}\n${c.name}\n${c.path}`;
