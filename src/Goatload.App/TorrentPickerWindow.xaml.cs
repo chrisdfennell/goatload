@@ -11,7 +11,7 @@ namespace Goatload.App;
 
 /// <summary>
 /// A torrent's file list: tick what to fetch, pick the folder, then Start / Later / Cancel.
-/// Closing with the X counts as Later, so a torrent is never lost.
+/// Closing with the X (or Esc) only closes it: the torrent waits in "Pick files" until the picker is reopened.
 /// </summary>
 public partial class TorrentPickerWindow : Window
 {
@@ -68,7 +68,7 @@ public partial class TorrentPickerWindow : Window
     private async void Start_Click(object sender, RoutedEventArgs e) => await AddAsync(start: true);
     private async void Later_Click(object sender, RoutedEventArgs e) => await AddAsync(start: false);
     private async void Cancel_Click(object sender, RoutedEventArgs e) =>
-        await RunAsync(() => _mgr.CancelTorrentAsync(_id), "Couldn't drop the torrent", closeOnError: false);
+        await RunAsync(() => _mgr.CancelTorrentAsync(_id), "Couldn't drop the torrent");
 
     private async Task AddAsync(bool start)
     {
@@ -79,10 +79,10 @@ public partial class TorrentPickerWindow : Window
             return;
         }
         var picked = FileTree.Selected(_root);
-        await RunAsync(() => _mgr.StartTorrentAsync(_id, picked, folder, start), "Couldn't add the torrent", closeOnError: false);
+        await RunAsync(() => _mgr.StartTorrentAsync(_id, picked, folder, start), "Couldn't add the torrent");
     }
 
-    private async Task RunAsync(Func<Task> action, string problem, bool closeOnError)
+    private async Task RunAsync(Func<Task> action, string problem)
     {
         _busy = true;
         IsEnabled = false;
@@ -90,12 +90,9 @@ public partial class TorrentPickerWindow : Window
         catch (Exception ex)
         {
             GoatDialog.Problem(this, problem, "It stays in the list, waiting for its files to be picked.", ex.Message);
-            if (!closeOnError)
-            {
-                _busy = false;
-                IsEnabled = true;
-                return;
-            }
+            _busy = false;
+            IsEnabled = true;
+            return;
         }
         _done = true;
         Close();
@@ -104,18 +101,8 @@ public partial class TorrentPickerWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
-        if (_done || (Application.Current as App)?.Quitting == true) return;
-        if (_busy)
-        {
-            e.Cancel = true; // the running Start / Later / Cancel closes the window when it's done
-            return;
-        }
-        // The X is Later. With nothing picked or no usable folder the torrent simply stays in "Pick files".
-        var folder = FolderBox.Text.Trim();
-        var picked = FileTree.Selected(_root);
-        if (picked.Count == 0 || !Path.IsPathFullyQualified(folder)) return;
-        e.Cancel = true;
-        // Deferred: Close() can't be called again from inside Closing.
-        Dispatcher.BeginInvoke(() => RunAsync(() => _mgr.StartTorrentAsync(_id, picked, folder, start: false), "Couldn't add the torrent", closeOnError: true));
+        // The X (or Esc) starts and deletes nothing: the torrent waits in "Pick files" and the picker can reopen.
+        // Only while a Start / Later / Cancel runs does it wait; that call closes the window when it's done.
+        if (_busy && !_done && (Application.Current as App)?.Quitting != true) e.Cancel = true;
     }
 }
