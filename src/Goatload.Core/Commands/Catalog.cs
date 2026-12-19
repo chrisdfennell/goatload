@@ -59,7 +59,7 @@ public static class Catalog
     public static readonly IReadOnlyList<CommandDef> All =
     [
         // Downloads: the main window's toolbar, list and details pane.
-        new("add", "add_download", "Add downloads by link (http, https or ftp), like the Add dialog.", CommandFlags.None,
+        new("add", "add_download", "Add downloads by link (http, https or ftp), like the Add dialog.", CommandFlags.None, Columns: ["id", "name", "status", "folder"], Args:
         [
             new("url", ArgType.List, "One or more links.", Required: true, Positional: true),
             Folder("Folder to save into; default: the category's folder."),

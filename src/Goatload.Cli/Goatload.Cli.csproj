@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- goatload.exe: in its own folder, since Windows names ignore case and Goatload.exe is the app. -->
+    <AssemblyName>goatload</AssemblyName>
+    <RootNamespace>Goatload.Cli</RootNamespace>
+    <ApplicationIcon>..\Goatload.App\goatload.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Goatload.Integration.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
+    <ProjectReference Include="..\Goatload.Core\Goatload.Core.csproj" />
+  </ItemGroup>
+</Project>

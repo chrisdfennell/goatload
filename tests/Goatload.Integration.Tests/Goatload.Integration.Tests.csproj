@@ -14,5 +14,8 @@
     <Using Include="Xunit" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\src\Goatload.Core\Goatload.Core.csproj" />
+    <ProjectReference Include="..\..\src\Goatload.Cli\Goatload.Cli.csproj" />
+    <!-- Built for the end-to-end tests, which run it as a separate instance. -->
+    <ProjectReference Include="..\..\src\Goatload.App\Goatload.App.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

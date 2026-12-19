@@ -22,6 +22,8 @@ public static class AppPaths
     }
 
     /// <summary>"" for the normal Goatload; for a <see cref="DataVariable"/> one, a tag of its folder for its pipe and instance names.</summary>
-    public static string InstanceSuffix =>
-        Override is { } d ? "-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(d.ToLowerInvariant())))[..12] : "";
+    public static string InstanceSuffix => Override is { } d ? SuffixFor(d) : "";
+
+    public static string SuffixFor(string dataDir) =>
+        "-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(dataDir).ToLowerInvariant())))[..12];
 }
