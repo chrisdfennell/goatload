@@ -30,6 +30,8 @@ public sealed class TestServer : IAsyncDisposable
     public byte[] BigFile => Big.Value;
     /// <summary>When set, /file/* answers 403 unless the Cookie header contains this.</summary>
     public string? RequiredCookie { get; set; }
+    /// <summary>When set, replaces every request's ?kbps= throttle, live (0 = full speed).</summary>
+    public int? KbpsOverride { get; set; }
 
     private TestServer(WebApplication app)
     {
@@ -76,11 +78,11 @@ public sealed class TestServer : IAsyncDisposable
                 return;
             }
             int.TryParse(req.Query["kbps"], out var kbps);
-            await ServeAsync(ctx, BigFile, ranges: true, kbps);
+            await ServeAsync(ctx, BigFile, ranges: true, () => KbpsOverride ?? kbps);
         }
         else if (path.StartsWith("/norange/"))
         {
-            await ServeAsync(ctx, BigFile, ranges: false, 0);
+            await ServeAsync(ctx, BigFile, ranges: false, () => 0);
         }
         else if (path == "/cd")
         {
@@ -101,7 +103,7 @@ public sealed class TestServer : IAsyncDisposable
                 ctx.Response.StatusCode = 404;
                 return;
             }
-            await ServeAsync(ctx, await File.ReadAllBytesAsync(file), ranges: true, 0);
+            await ServeAsync(ctx, await File.ReadAllBytesAsync(file), ranges: true, () => 0);
         }
         else
         {
@@ -109,7 +111,7 @@ public sealed class TestServer : IAsyncDisposable
         }
     }
 
-    private static async Task ServeAsync(HttpContext ctx, byte[] data, bool ranges, int kbps)
+    private static async Task ServeAsync(HttpContext ctx, byte[] data, bool ranges, Func<int> kbpsNow)
     {
         long start = 0, end = data.Length - 1;
         var res = ctx.Response;
@@ -137,6 +139,7 @@ public sealed class TestServer : IAsyncDisposable
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         long sent = 0;
+        var lastKbps = kbpsNow();
         const int chunk = 16 * 1024;
         try
         {
@@ -145,6 +148,8 @@ public sealed class TestServer : IAsyncDisposable
                 var n = (int)Math.Min(chunk, end - pos + 1);
                 await res.Body.WriteAsync(data.AsMemory((int)pos, n), ctx.RequestAborted);
                 sent += n;
+                var kbps = kbpsNow();
+                if (kbps != lastKbps) { sw.Restart(); sent = n; lastKbps = kbps; }
                 if (kbps > 0)
                 {
                     var due = TimeSpan.FromSeconds(sent / (kbps * 1024.0));

@@ -21,11 +21,59 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     private readonly Dictionary<string, long> _idByGid = [];
     private Dictionary<string, Aria2Status> _lastStatus = [];
     private IReadOnlyList<DownloadSnapshot> _current = [];
+    private readonly Dictionary<long, List<string>> _notes = [];
+
+    public const string ExpiredMessage = "Link expired, click the link again";
+    // aria2 error codes: 3 resource not found, 22 bad HTTP status (403 and the like), 24 authorization failed.
+    private static readonly HashSet<string> ExpiredCodes = ["3", "22", "24"];
 
     public event Action<IReadOnlyList<DownloadSnapshot>>? Changed;
 
     public IReadOnlyList<DownloadSnapshot> Current => Volatile.Read(ref _current);
     public long TotalSpeedBps => Current.Sum(s => s.SpeedBps);
+
+    /// <summary>Startup: hand every unfinished record back to aria2 (paused ones stay paused).</summary>
+    public Task RestoreAsync() => Locked(async () =>
+    {
+        foreach (var r in store.ListUnfinished())
+            if (!_gidById.ContainsKey(r.Id))
+                await ReAddAsync(r, pause: r.Status == DownloadStatus.Paused);
+    });
+
+    /// <summary>
+    /// A new catch of a URL we already have a partial file for: take the fresh cookies and continue the same file.
+    /// Returns null when nothing matches.
+    /// </summary>
+    public Task<DownloadRecord?> ResumeFromCatchAsync(string url, string? finalUrl, RequestHeaders headers) => Locked<DownloadRecord?>(async () =>
+    {
+        var r = store.FindResumable(url) ?? (finalUrl != null ? store.FindResumable(finalUrl) : null);
+        if (r == null) return null;
+        if (_gidById.Remove(r.Id, out var gid))
+        {
+            _idByGid.Remove(gid);
+            try { await aria2.RemoveAsync(gid); } catch (Aria2Exception) { }
+            await WaitStoppedAsync(gid);
+            await TryRemoveResultAsync(gid);
+        }
+        // The cookies were read for this catch's URL, so that is the one aria2 gets.
+        r = r with { FinalUrl = finalUrl ?? url, Headers = headers, Status = DownloadStatus.Queued, Error = null };
+        return await ReAddAsync(r, pause: false);
+    });
+
+    public IReadOnlyList<string> Notes(long id)
+    {
+        lock (_notes) return _notes.TryGetValue(id, out var l) ? [.. l] : [];
+    }
+
+    private void Note(long id, string text)
+    {
+        lock (_notes)
+        {
+            if (!_notes.TryGetValue(id, out var l)) _notes[id] = l = [];
+            l.Add(text);
+            if (l.Count > 50) l.RemoveAt(0);
+        }
+    }
 
     public Task<DownloadRecord> AddAsync(NewDownload d, bool start) => Locked(async () =>
     {
@@ -70,16 +118,16 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         var r = store.Get(id);
         if (r == null || r.Status == DownloadStatus.Finished) return;
         r = r with { Status = DownloadStatus.Queued, Error = null };
-        store.Update(r);
         if (_gidById.TryGetValue(id, out var gid))
         {
+            store.Update(r);
             try { await aria2.UnpauseAsync(gid); }
             catch (Aria2Exception) { }
         }
         else
         {
             // Failed/Expired jobs are gone from aria2: add again; aria2 continues from the .aria2 control file.
-            await SendToAria2Async(r, pause: false);
+            await ReAddAsync(r, pause: false);
         }
     });
 
@@ -122,7 +170,8 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
                 _idByGid.Remove(s.Gid);
                 _gidById.Remove(id);
                 await TryRemoveResultAsync(s.Gid);
-                updated = await OnStoppedAsync(updated, s);
+                if (s.Status == "error" && updated.DoneBytes > 0 && s.ErrorCode != null && ExpiredCodes.Contains(s.ErrorCode))
+                    updated = updated with { Status = DownloadStatus.Expired, Error = ExpiredMessage };
             }
             if (updated != r) store.Update(updated);
         }
@@ -131,13 +180,13 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
 
     private static DownloadRecord Apply(DownloadRecord r, Aria2Status s, DateTimeOffset now) => s.Status switch
     {
-        "active" => r with { Status = DownloadStatus.Downloading, DoneBytes = s.CompletedLength, TotalBytes = Total(r, s) },
-        "waiting" => r with { Status = DownloadStatus.Queued, DoneBytes = s.CompletedLength, TotalBytes = Total(r, s) },
-        "paused" => r with { Status = DownloadStatus.Paused, DoneBytes = s.CompletedLength, TotalBytes = Total(r, s) },
+        "active" => r with { Status = DownloadStatus.Downloading, DoneBytes = Done(r, s), TotalBytes = Total(r, s) },
+        "waiting" => r with { Status = DownloadStatus.Queued, DoneBytes = Done(r, s), TotalBytes = Total(r, s) },
+        "paused" => r with { Status = DownloadStatus.Paused, DoneBytes = Done(r, s), TotalBytes = Total(r, s) },
         "complete" => r with
         {
             Status = DownloadStatus.Finished,
-            DoneBytes = s.CompletedLength,
+            DoneBytes = Done(r, s),
             TotalBytes = Total(r, s),
             FinishedAt = now,
             Error = null,
@@ -146,7 +195,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         "error" => r with
         {
             Status = DownloadStatus.Failed,
-            DoneBytes = Math.Max(r.DoneBytes, s.CompletedLength),
+            DoneBytes = Done(r, s),
             TotalBytes = Total(r, s),
             Error = string.IsNullOrEmpty(s.ErrorMessage) ? $"aria2 error {s.ErrorCode}" : s.ErrorMessage,
         },
@@ -155,8 +204,24 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
 
     private static long? Total(DownloadRecord r, Aria2Status s) => s.TotalLength > 0 ? s.TotalLength : r.TotalBytes;
 
-    /// <summary>Hook for what happens after aria2 reports complete/error (Task 8 adds expired links and lost progress).</summary>
-    private Task<DownloadRecord> OnStoppedAsync(DownloadRecord r, Aria2Status s) => Task.FromResult(r);
+    // Until aria2 knows the size it hasn't read the .aria2 control file either, so its 0 means "don't know yet".
+    private static long Done(DownloadRecord r, Aria2Status s) => s.TotalLength > 0 ? s.CompletedLength : r.DoneBytes;
+
+    /// <summary>Gives an existing record back to aria2, which continues from the file's .aria2 control file.</summary>
+    private async Task<DownloadRecord> ReAddAsync(DownloadRecord r, bool pause)
+    {
+        if (File.Exists(r.FullPath) && !File.Exists(r.FullPath + ".aria2"))
+        {
+            // Killed before aria2 wrote its control file: nothing says which segments of the (sparse,
+            // preallocated) file are real, so start over rather than trust it as a prefix.
+            await DeleteWithRetryAsync(r.FullPath);
+            r = r with { DoneBytes = 0 };
+            Note(r.Id, "progress record was lost, restarted");
+        }
+        store.Update(r);
+        await SendToAria2Async(r, pause);
+        return r;
+    }
 
     private async Task SendToAria2Async(DownloadRecord r, bool pause)
     {
