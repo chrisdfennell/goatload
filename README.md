@@ -212,7 +212,7 @@ Also: [Microsoft.Data.Sqlite](https://github.com/dotnet/efcore) and [SQLitePCLRa
 
 ## License
 
-Goatload itself has no license file yet. The bundled engines keep their own licenses, listed above.
+Goatload is released under the [MIT License](LICENSE). The bundled engines keep their own licenses, listed above.
 
 ![Goatload: Downloads, hauled home. The goat mark and a hay wagon outside a red barn at dusk.](docs/images/marquee.png)
 
