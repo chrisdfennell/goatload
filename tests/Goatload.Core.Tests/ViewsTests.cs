@@ -15,6 +15,9 @@ public sealed class ViewsTests
     [InlineData(DownloadStatus.Downloading, true)]
     [InlineData(DownloadStatus.Paused, true)]
     [InlineData(DownloadStatus.Joining, true)]
+    [InlineData(DownloadStatus.GettingInfo, true)]
+    [InlineData(DownloadStatus.PickingFiles, true)]
+    [InlineData(DownloadStatus.Seeding, false)]
     [InlineData(DownloadStatus.Finished, false)]
     [InlineData(DownloadStatus.Expired, false)]
     public void Downloading(DownloadStatus s, bool expected) => Assert.Equal(expected, Views.Matches(R(s), "Downloading"));
@@ -29,6 +32,16 @@ public sealed class ViewsTests
     [InlineData(DownloadStatus.Expired, true)]
     [InlineData(DownloadStatus.Paused, false)]
     public void Failed(DownloadStatus s, bool expected) => Assert.Equal(expected, Views.Matches(R(s), "Failed"));
+
+    [Fact]
+    public void Seeding_And_Torrents()
+    {
+        Assert.True(Views.Matches(R(DownloadStatus.Seeding), "Seeding"));
+        Assert.False(Views.Matches(R(DownloadStatus.Finished), "Seeding"));
+        var t = R(DownloadStatus.Finished) with { Kind = DownloadKind.Torrent };
+        Assert.True(Views.Matches(t, "Torrents"));
+        Assert.False(Views.Matches(R(DownloadStatus.Finished), "Torrents"));
+    }
 
     [Fact]
     public void Category_MatchesByName()

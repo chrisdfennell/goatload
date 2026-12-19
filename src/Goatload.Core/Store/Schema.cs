@@ -4,7 +4,7 @@ namespace Goatload.Core.Store;
 
 public static class Schema
 {
-    public const int Current = 2;
+    public const int Current = 3;
 
     public static void Migrate(SqliteConnection c)
     {
@@ -41,6 +41,16 @@ public static class Schema
             Exec(c, "ALTER TABLE downloads ADD COLUMN streams_json TEXT", tx);
             Exec(c, "ALTER TABLE downloads ADD COLUMN quality_height INTEGER", tx);
             Exec(c, "PRAGMA user_version = 2", tx);
+            tx.Commit();
+        }
+        if (version < 3)
+        {
+            using var tx = c.BeginTransaction();
+            Exec(c, "ALTER TABLE downloads ADD COLUMN info_hash TEXT", tx);
+            Exec(c, "ALTER TABLE downloads ADD COLUMN torrent_file TEXT", tx);
+            Exec(c, "ALTER TABLE downloads ADD COLUMN selected_files TEXT", tx);
+            Exec(c, "ALTER TABLE downloads ADD COLUMN uploaded_bytes INTEGER NOT NULL DEFAULT 0", tx);
+            Exec(c, "PRAGMA user_version = 3", tx);
             tx.Commit();
         }
     }

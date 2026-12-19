@@ -111,8 +111,8 @@ public sealed class DownloadStoreTests : IDisposable
         Schema.Migrate(c);
         using var cmd = c.CreateCommand();
         cmd.CommandText = "PRAGMA user_version";
-        Assert.Equal(2L, (long)cmd.ExecuteScalar()!);
-        Assert.Equal(2, Schema.Current);
+        Assert.Equal(3L, (long)cmd.ExecuteScalar()!);
+        Assert.Equal(3, Schema.Current);
     }
 
     [Fact]
@@ -142,6 +142,47 @@ public sealed class DownloadStoreTests : IDisposable
         Assert.Null(r.QualityHeight);
         var id = store.Insert(Rec() with { QualityHeight = 720 });
         Assert.Equal(720, store.Get(id)!.QualityHeight);
+    }
+
+    [Fact]
+    public void Migrate_V2ToV3_KeepsRows()
+    {
+        using (var c = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE downloads(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, url TEXT NOT NULL, final_url TEXT, page_url TEXT,
+                    file_name TEXT NOT NULL, dir TEXT NOT NULL, category TEXT NOT NULL, status TEXT NOT NULL, total_bytes INTEGER,
+                    done_bytes INTEGER NOT NULL DEFAULT 0, is_private INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+                    finished_at TEXT, error TEXT, headers BLOB, streams_json TEXT, quality_height INTEGER);
+                INSERT INTO downloads(kind, url, file_name, dir, category, status, done_bytes, created_at)
+                    VALUES ('File', 'https://x.test/old.zip', 'old.zip', 'C:\dl', 'Compressed', 'Paused', 42, '2026-12-19T10:00:00.0000000+00:00');
+                PRAGMA user_version = 2;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        using var store = new DownloadStore(DbPath);
+        var r = Assert.Single(store.ListAll());
+        Assert.Equal(42, r.DoneBytes);
+        Assert.Null(r.InfoHash);
+        Assert.Null(r.TorrentFile);
+        Assert.Null(r.SelectedFiles);
+        Assert.Equal(0, r.UploadedBytes);
+    }
+
+    [Fact]
+    public void Torrent_Fields_RoundTrip_AndFindByInfoHash()
+    {
+        using var store = new DownloadStore(DbPath);
+        var id = store.Insert(Rec() with { Kind = DownloadKind.Torrent, Status = DownloadStatus.Seeding, InfoHash = "abc123", TorrentFile = @"C:	.torrent", SelectedFiles = "1,3", UploadedBytes = 777 });
+        store.Insert(Rec());
+        var r = store.Get(id)!;
+        Assert.Equal(("abc123", @"C:	.torrent", "1,3", 777L), (r.InfoHash, r.TorrentFile, r.SelectedFiles, r.UploadedBytes));
+        store.Update(r with { UploadedBytes = 900 });
+        Assert.Equal(900, store.FindByInfoHash("abc123")!.UploadedBytes);
+        Assert.Equal(id, store.FindByInfoHash("ABC123")!.Id);
+        Assert.Null(store.FindByInfoHash("nope"));
     }
 
     [Fact]

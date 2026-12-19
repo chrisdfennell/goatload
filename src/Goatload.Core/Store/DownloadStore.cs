@@ -10,7 +10,7 @@ namespace Goatload.Core.Store;
 public sealed class DownloadStore : IDisposable
 {
     private const string HeadersPurpose = "Goatload.headers";
-    private const string Columns = "id, kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height";
+    private const string Columns = "id, kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height, info_hash, torrent_file, selected_files, uploaded_bytes";
 
     private readonly SqliteConnection _c;
     private readonly Lock _lock = new();
@@ -30,8 +30,8 @@ public sealed class DownloadStore : IDisposable
         {
             using var cmd = _c.CreateCommand();
             cmd.CommandText = """
-                INSERT INTO downloads (kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height)
-                VALUES ($kind, $url, $final_url, $page_url, $file_name, $dir, $category, $status, $total_bytes, $done_bytes, $is_private, $created_at, $finished_at, $error, $headers, $streams_json, $quality_height);
+                INSERT INTO downloads (kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height, info_hash, torrent_file, selected_files, uploaded_bytes)
+                VALUES ($kind, $url, $final_url, $page_url, $file_name, $dir, $category, $status, $total_bytes, $done_bytes, $is_private, $created_at, $finished_at, $error, $headers, $streams_json, $quality_height, $info_hash, $torrent_file, $selected_files, $uploaded_bytes);
                 SELECT last_insert_rowid();
                 """;
             Bind(cmd, r);
@@ -48,7 +48,8 @@ public sealed class DownloadStore : IDisposable
                 UPDATE downloads SET kind=$kind, url=$url, final_url=$final_url, page_url=$page_url, file_name=$file_name, dir=$dir,
                     category=$category, status=$status, total_bytes=$total_bytes, done_bytes=$done_bytes, is_private=$is_private,
                     created_at=$created_at, finished_at=$finished_at, error=$error, headers=$headers,
-                    streams_json=$streams_json, quality_height=$quality_height
+                    streams_json=$streams_json, quality_height=$quality_height,
+                    info_hash=$info_hash, torrent_file=$torrent_file, selected_files=$selected_files, uploaded_bytes=$uploaded_bytes
                 WHERE id=$id
                 """;
             Bind(cmd, r);
@@ -62,11 +63,14 @@ public sealed class DownloadStore : IDisposable
     public IReadOnlyList<DownloadRecord> ListAll() => Query("ORDER BY created_at, id");
 
     public IReadOnlyList<DownloadRecord> ListUnfinished() =>
-        Query("WHERE status IN ('Queued','Downloading','Paused','Joining') ORDER BY created_at, id");
+        Query("WHERE status IN ('Queued','Downloading','Paused','Joining','GettingInfo','PickingFiles','Seeding') ORDER BY created_at, id");
 
     public DownloadRecord? FindResumable(string url) =>
         Query("WHERE status IN ('Paused','Expired','Failed') AND done_bytes > 0 AND (url = $p OR final_url = $p) ORDER BY created_at DESC, id DESC LIMIT 1", url)
             .FirstOrDefault();
+
+    public DownloadRecord? FindByInfoHash(string hash) =>
+        Query("WHERE info_hash = $p COLLATE NOCASE LIMIT 1", hash).FirstOrDefault();
 
     public void Delete(long id)
     {
@@ -116,6 +120,10 @@ public sealed class DownloadStore : IDisposable
         cmd.Parameters.Add("$headers", SqliteType.Blob).Value = N(headers);
         cmd.Parameters.AddWithValue("$streams_json", N(r.Streams == null ? null : JsonSerializer.Serialize(r.Streams)));
         cmd.Parameters.AddWithValue("$quality_height", N(r.QualityHeight));
+        cmd.Parameters.AddWithValue("$info_hash", N(r.InfoHash));
+        cmd.Parameters.AddWithValue("$torrent_file", N(r.TorrentFile));
+        cmd.Parameters.AddWithValue("$selected_files", N(r.SelectedFiles));
+        cmd.Parameters.AddWithValue("$uploaded_bytes", r.UploadedBytes);
     }
 
     private static DownloadRecord Read(SqliteDataReader rd)
@@ -147,6 +155,10 @@ public sealed class DownloadStore : IDisposable
             Headers = headers,
             Streams = S(16) is { } sj ? JsonSerializer.Deserialize<List<SniffedStream>>(sj) : null,
             QualityHeight = rd.IsDBNull(17) ? null : rd.GetInt32(17),
+            InfoHash = S(18),
+            TorrentFile = S(19),
+            SelectedFiles = S(20),
+            UploadedBytes = rd.GetInt64(21),
         };
     }
 }
