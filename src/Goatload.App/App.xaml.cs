@@ -19,6 +19,8 @@ public partial class App : Application
     private readonly SettingsStore _settingsStore = new(AppPaths.Data);
     private FinishedToasts? _toasts;
     private readonly Dictionary<long, TorrentPickerWindow> _pickers = [];
+    /// <summary>Private catch boxes and pickers hidden by the lock; shown again on unlock, never closed (that would drop the download).</summary>
+    private readonly List<Window> _hiddenPrivate = [];
     private Aria2Process? _aria;
     private string? _aria2c;
     private DownloadStore? _store;
@@ -34,6 +36,25 @@ public partial class App : Application
     {
         _args = args;
         PrivateLock = new PrivateLock(() => PrivateConfig?.Pin, TimeProvider.System);
+        PrivateLock.Locked += HidePrivateWindows;
+    }
+
+    private void HidePrivateWindows()
+    {
+        foreach (Window w in Windows)
+        {
+            if (!w.IsVisible || w is not (CatchWindow { ShowsPrivate: true } or TorrentPickerWindow { ShowsPrivate: true })) continue;
+            w.Hide();
+            _hiddenPrivate.Add(w);
+            w.Closed += (_, _) => _hiddenPrivate.Remove(w);
+        }
+    }
+
+    /// <summary>After an unlock: the private catch boxes and pickers the lock hid come back.</summary>
+    public void ShowHiddenPrivateWindows()
+    {
+        foreach (var w in _hiddenPrivate.ToList()) w.Show();
+        _hiddenPrivate.Clear();
     }
 
     public static new App Current => (App)Application.Current;
@@ -267,6 +288,8 @@ public partial class App : Application
     public void ShowPicker(long id, IReadOnlyList<Aria2File> files)
     {
         if (_quitting) return;
+        // A private row's picker shows its name and folder: while locked it stays in "Pick files", to open from Private later.
+        if (Manager.Current.FirstOrDefault(s => s.Record.Id == id)?.Record is { IsPrivate: true } && !PrivateLock.IsUnlocked) return;
         if (_pickers.TryGetValue(id, out var open))
         {
             if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;

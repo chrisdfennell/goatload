@@ -81,6 +81,7 @@ public partial class SettingsWindow : Window
         SitesBox.Text = _privateShown ? string.Join(Environment.NewLine, c!.Sites) : "";
         PrivateFolderBox.Text = _privateShown ? c!.Folder : "";
         SitesError.Visibility = Visibility.Collapsed;
+        if (!_privateShown) ErrorText.Text = "";
         OldPinBox.Clear();
         NewPinBox.Clear();
         NewPinAgainBox.Clear();
@@ -233,9 +234,18 @@ public partial class SettingsWindow : Window
         };
 
         IsEnabled = false;
+        if (priv != null)
+        {
+            try { _app.SavePrivateConfig(priv); }
+            catch (Exception)
+            {
+                IsEnabled = true;
+                ErrorText.Text = "Couldn't save the private settings."; // not the exception's text: it names the private folder
+                return;
+            }
+        }
         try
         {
-            if (priv != null) _app.SavePrivateConfig(priv);
             _app.SaveSettings(s);
             Autostart.Set(Registry.CurrentUser, s.StartWithWindows, Environment.ProcessPath!);
             await _app.ApplyEngineSettingsAsync(s);

@@ -130,6 +130,8 @@ public partial class CatchWindow : Window
     }
 
     private bool IsPrivate => PrivateBox.IsChecked == true;
+    /// <summary>The App hides it while Private is locked.</summary>
+    public bool ShowsPrivate => IsPrivate;
 
     private void CategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => SetDefaultFolder();
 

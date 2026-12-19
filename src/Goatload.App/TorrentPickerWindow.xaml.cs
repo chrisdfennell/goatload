@@ -47,6 +47,8 @@ public partial class TorrentPickerWindow : Window
     }
 
     private bool IsPrivate => PrivateBox.IsChecked == true;
+    /// <summary>The App hides it while Private is locked (a private row starts with the toggle on).</summary>
+    public bool ShowsPrivate => IsPrivate;
 
     private void PrivateBox_Changed(object sender, RoutedEventArgs e)
     {

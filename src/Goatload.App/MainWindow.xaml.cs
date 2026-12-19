@@ -92,6 +92,7 @@ public partial class MainWindow : Window
             {
                 Model.PrivateUnlocked = true;
                 Sidebar.SelectedItem = PrivateItem;
+                _app.ShowHiddenPrivateWindows();
             }
             ShowPrivateNode();
         });
