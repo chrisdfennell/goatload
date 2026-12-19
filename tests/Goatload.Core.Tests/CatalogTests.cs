@@ -118,6 +118,15 @@ public sealed class ArgsTests
     }
 
     [Fact]
+    public void Links_keep_their_commas()
+    {
+        const string url = "https://a.test/get?ids=1,2,3";
+        Assert.Equal([url], Args.FromJson(Cmd("add"), Parse($$"""{"url":["{{url}}"]}""")).List("url"));
+        Assert.Equal([url], Args.FromJson(Cmd("add"), Parse($$"""{"url":"{{url}}"}""")).List("url"));
+        Assert.Equal([url], Args.FromArgv(Cmd("add"), [url])["url"]!.AsArray().Select(n => n!.GetValue<string>()));
+    }
+
+    [Fact]
     public void Usage_line_shows_positionals_and_options()
     {
         Assert.Equal("goatload torrent start <id> [--files <list>] [--folder <path>] [--later] [--private]", Args.Usage(Cmd("torrent start")));

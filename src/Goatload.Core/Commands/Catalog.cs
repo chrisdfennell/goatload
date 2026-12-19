@@ -7,8 +7,9 @@ public enum ArgType { Text, Int, Number, Bool, List }
 /// <param name="Positional">Given in order without its name on the command line; options are given as --name value.</param>
 /// <param name="PrivateOnly">Only for the command line after <c>goatload private unlock</c>; never offered over MCP.</param>
 /// <param name="Hint">What the value looks like in the usage line, like "path"; defaults by type.</param>
+/// <param name="Commas">A list whose text may hold several values split by commas, like "1,3"; never for links, which can contain commas.</param>
 public sealed record Arg(string Name, ArgType Type, string Help, bool Required = false, bool Positional = false,
-    IReadOnlyList<string>? Choices = null, bool PrivateOnly = false, string? Hint = null);
+    IReadOnlyList<string>? Choices = null, bool PrivateOnly = false, string? Hint = null, bool Commas = true);
 
 [Flags]
 public enum CommandFlags
@@ -61,7 +62,7 @@ public static class Catalog
         // Downloads: the main window's toolbar, list and details pane.
         new("add", "add_download", "Add downloads by link (http, https or ftp), like the Add dialog.", CommandFlags.None, Columns: ["id", "name", "status", "folder"], Args:
         [
-            new("url", ArgType.List, "One or more links.", Required: true, Positional: true),
+            new("url", ArgType.List, "One or more links.", Required: true, Positional: true, Commas: false),
             Folder("Folder to save into; default: the category's folder."),
             new("category", ArgType.Text, "Category; default: picked from the file type.", Choices: Categories),
             new("name", ArgType.Text, "File name to save as (one link only)."),

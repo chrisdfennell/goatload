@@ -53,7 +53,7 @@ public static class Args
                 if (a.Type == ArgType.List)
                 {
                     var list = o[a.Name] as JsonArray ?? [];
-                    foreach (var part in SplitList(value)) list.Add(part);
+                    foreach (var part in a.Commas ? SplitList(value) : [value]) list.Add(part);
                     o[a.Name] = list;
                 }
                 else o[a.Name] = Scalar(c, a, value);
@@ -129,6 +129,7 @@ public static class Args
                     _ => throw Usage(c, $"{a.Name} is true or false."),
                 };
             case ArgType.List:
+                IEnumerable<string> Split(string s) => a.Commas ? SplitList(s) : [s];
                 var items = v.ValueKind switch
                 {
                     JsonValueKind.Array => v.EnumerateArray().Select(x => x.ValueKind switch
@@ -136,8 +137,8 @@ public static class Args
                         JsonValueKind.String => x.GetString()!,
                         JsonValueKind.Number => x.GetRawText(),
                         _ => throw Usage(c, $"{a.Name} is a list of text."),
-                    }).SelectMany(SplitList),
-                    JsonValueKind.String => SplitList(v.GetString()!),
+                    }).SelectMany(Split),
+                    JsonValueKind.String => Split(v.GetString()!),
                     _ => throw Usage(c, $"{a.Name} is a list."),
                 };
                 return items.ToList();
