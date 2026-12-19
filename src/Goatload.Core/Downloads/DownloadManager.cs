@@ -728,6 +728,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             try { await ReAddAsync(target, pause: true); }
             catch (Exception e) when (e is Aria2Exception or IOException) { store.Update(target with { Status = DownloadStatus.Failed, Error = e.Message }); }
         }
+        if (target.IsPrivate) store.TruncateWal(); // older WAL frames still hold the public url and name
         // The message is shown as is: no names or paths in it.
         if (failed != null) throw new IOException("Couldn't move the files to the private folder", failed);
     });
@@ -748,20 +749,45 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         }
     }
 
-    // shortcut: Directory.Move can't cross drives, so a video work folder or torrent folder on another drive than the
-    // private folder fails (nothing lost, the record stays put); copy-then-delete if Chris's private folder is elsewhere.
     private static bool MoveEntry(string from, string to, bool folder)
     {
         if (folder && Directory.Exists(from))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-            Directory.Move(from, to);
+            // Directory.Move is a rename and can't cross drives (File.Move copies by itself).
+            if (string.Equals(Path.GetPathRoot(Path.GetFullPath(from)), Path.GetPathRoot(Path.GetFullPath(to)), StringComparison.OrdinalIgnoreCase))
+                Directory.Move(from, to);
+            else CopyThenDelete(from, to);
             return true;
         }
         if (!File.Exists(from)) return false;
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         File.Move(from, to);
         return true;
+    }
+
+    /// <summary>
+    /// A folder move by copying: the source goes only once the whole copy is there; a failed copy is removed again and
+    /// the source left as it was. Never writes over anything.
+    /// </summary>
+    internal static void CopyThenDelete(string from, string to)
+    {
+        if (Directory.Exists(to) || File.Exists(to)) throw new IOException("The destination is taken");
+        try
+        {
+            Directory.CreateDirectory(to);
+            foreach (var d in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, d)));
+            foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+                File.Copy(f, Path.Combine(to, Path.GetRelativePath(from, f)));
+        }
+        catch
+        {
+            try { Directory.Delete(to, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+        // The data is safe at the destination now; a source file held open by another program just stays behind.
+        try { Directory.Delete(from, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     public Task PollOnceAsync() => Locked(async () =>

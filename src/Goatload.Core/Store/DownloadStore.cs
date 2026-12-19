@@ -102,6 +102,18 @@ public sealed class DownloadStore : IDisposable
             cmd.CommandText = "DELETE FROM downloads WHERE is_private = 1";
             cmd.ExecuteNonQuery();
         }
+        TruncateWal();
+    }
+
+    /// <summary>Copies the WAL into the db and empties it, so no older frame keeps a row's text from before it was sealed.</summary>
+    public void TruncateWal()
+    {
+        lock (_lock)
+        {
+            using var cmd = _c.CreateCommand();
+            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
+            cmd.ExecuteNonQuery();
+        }
     }
 
     private List<DownloadRecord> Query(string where, object? p = null)

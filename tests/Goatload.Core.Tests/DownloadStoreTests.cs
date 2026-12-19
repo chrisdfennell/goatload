@@ -311,4 +311,27 @@ public sealed class DownloadStoreTests : IDisposable
         Assert.Equal("magnet:?xt=urn:btih:abc", rd.GetString(0));
         Assert.Equal(1L, rd.GetInt64(1));
     }
+
+    [Fact]
+    public void PublicRowTurnedPrivate_AfterTruncateWal_LeavesNoOldText()
+    {
+        using var store = new DownloadStore(DbPath);
+        var id = store.Insert(Private() with { IsPrivate = false });
+        store.Insert(Private() with { IsPrivate = false, Url = "https://example.org/gone", FileName = "gone-clip.mp4" });
+        store.Update(store.Get(id)! with { IsPrivate = true });
+        store.Insert(Private());
+        store.DeletePrivate(); // also truncates the WAL
+        var id3 = store.Insert(Private() with { IsPrivate = false, Url = "https://example.org/later", FileName = "later-clip.mp4" });
+        store.Update(store.Get(id3)! with { IsPrivate = true });
+        store.TruncateWal();
+        foreach (var f in new[] { DbPath, DbPath + "-wal" }.Where(File.Exists))
+        {
+            using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var ms = new MemoryStream();
+            fs.CopyTo(ms);
+            var text = Encoding.UTF8.GetString(ms.ToArray());
+            foreach (var secret in new[] { "secret-clip.mp4", "https://example.com/v/1", "later-clip.mp4", "example.org/later" })
+                Assert.DoesNotContain(secret, text);
+        }
+    }
 }
