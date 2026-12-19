@@ -26,6 +26,8 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 OutputDir=..\artifacts
 OutputBaseFilename=Goatload-Setup-{#Version}
+; The command line's folder goes on the user's PATH: running terminals hear about it.
+ChangesEnvironment=yes
 
 [Tasks]
 Name: "autostart"; Description: "Start Goatload with Windows"
@@ -43,6 +45,10 @@ Source: "..\extension\*"; DestDir: "{app}\extension"; Excludes: "\test,\scripts,
 #ifdef HasFirefoxXpi
 Source: "{#FirefoxXpi}"; DestDir: "{app}\firefox"; Flags: ignoreversion
 #endif
+
+[Registry]
+; goatload (cli\goatload.exe) from any terminal; uninstall takes it off again (RemoveFromPath).
+Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}\cli"; Check: NeedsAddPath(ExpandConstant('{app}\cli'))
 
 [Icons]
 Name: "{userprograms}\Goatload"; Filename: "{app}\Goatload.exe"; WorkingDir: "{app}"; Comment: "Goatload download manager"
@@ -101,6 +107,34 @@ end;
 function HasFirefox(): Boolean;
 begin
   Result := FirefoxExe('') <> '';
+end;
+
+// True when Dir isn't on the user's PATH yet.
+function NeedsAddPath(Dir: String): Boolean;
+var
+  Path: String;
+begin
+  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Path) then
+    Result := True
+  else
+    Result := Pos(';' + Lowercase(Dir) + ';', ';' + Lowercase(Path) + ';') = 0;
+end;
+
+// Takes Dir off the user's PATH, leaving every other entry as it was.
+procedure RemoveFromPath(Dir: String);
+var
+  Path: String;
+  P: Integer;
+begin
+  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Path) then
+    Exit;
+  Path := ';' + Path + ';';
+  P := Pos(';' + Lowercase(Dir) + ';', Lowercase(Path));
+  if P = 0 then
+    Exit;
+  Delete(Path, P, Length(Dir) + 1);
+  Path := Copy(Path, 2, Length(Path) - 2);
+  RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Path);
 end;
 
 // True while a Goatload.exe, aria2c.exe or yt-dlp.exe (its daily -U can outlive Goatload) started from Dir (or below it) is running.
@@ -199,7 +233,10 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   // Before [UninstallRun] and the file removal: files still in use would be left behind.
   if CurUninstallStep = usUninstall then
+  begin
     QuitGoatload();
+    RemoveFromPath(ExpandConstant('{app}\cli'));
+  end;
   if CurUninstallStep = usPostUninstall then
     if SuppressibleMsgBox('Also delete Goatload''s download list and settings? Downloaded files are never touched.',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then

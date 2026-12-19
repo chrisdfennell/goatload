@@ -237,6 +237,46 @@ Sketch:
 - First milestone that lets Chris drop IDM: app + Edge extension (unpacked is fine to start).
 - Updates: manual in v1 (run the new installer; it keeps data and unfinished downloads).
 
+## Command line and MCP
+
+Everything the app's windows and tray menu can do is also a command, so Goatload can be run from a terminal, a
+script or an AI assistant.
+
+- **One catalog.** `Goatload.Core/Commands/Catalog.cs` lists every command: its name (`torrent start`), its MCP tool
+  name (`start_torrent`), a one-line summary, typed arguments, and flags (read-only, destructive, private). The
+  running app serves the catalog over its per-user pipe (a `cmd` message); `CommandRunner` checks the arguments
+  against the catalog and runs them with the same rules as the windows (folder checks, the private folder, the
+  Settings window's ranges). The command line and the MCP server are both built from the catalog, so a command added
+  there shows up in both. Tests fail when a button, menu or tray item has no command (or isn't listed as
+  window-only), when a setting has no key, or when a catalog entry has no handler.
+- **`goatload`** is a console exe, `cli\goatload.exe` in the install folder (its own folder because Windows names
+  ignore case and `Goatload.exe` is the app); the installer puts that folder on the user's PATH and takes it off at
+  uninstall. If Goatload isn't running, the first command starts it in the tray, as the browser bridge does.
+  - Downloads: `add <url>... [--folder] [--category] [--name] [--later]`, `list [--view]`, `show <id>`,
+    `pause <id>`, `resume <id>`, `pause-all`, `remove <id> [--delete-files]`, `open <id>`, `open-folder <id>`.
+  - `video add <page> [--quality 1080|best]`, `video qualities <page>`.
+  - `torrent add <magnet|file>`, `torrent files <id>`, `torrent start <id> [--files 1,3]`, `torrent cancel <id>`,
+    `torrent links`, `torrent claim-links`.
+  - `settings list`, `settings get <key>`, `settings set <key> <value>`: every setting of the Settings window.
+  - `extension status`, `extension setup`; `app status`, `app open`, `app quit`.
+  - `private status|unlock|lock|mark|sites|sites add|sites remove|folder|pin|setup|reset-pin`.
+  - Tables by default, `--json` on every command for scripts, `--help` on every command and group.
+  - Exit codes: 0 done, 1 failed, 2 wrong usage, 3 Goatload can't be reached, 4 no such download, 5 private is locked.
+  - Commands that delete something (`remove`, `private reset-pin`) do nothing without `--yes`.
+- **`goatload mcp`** is a stdio MCP server (the official C# SDK) for Claude Desktop, Claude Code, Cursor, VS Code and
+  other MCP clients. Its tools are the catalog's, minus the private commands and `open` (opening a downloaded file
+  can run it). Tools that delete are marked destructive, so the client asks first. Local only: there is no network
+  listener, and the pipe only answers the same Windows user.
+- **Private mode.** For the MCP server private downloads don't exist: they aren't listed or counted, a private id is
+  "no such download", it can't add private downloads, and a link on the private sites list is refused rather than
+  added publicly. The command line sees private downloads only after `goatload private unlock`, which asks for the
+  PIN at a no-echo prompt (never as an argument or from piped input, so it stays out of shell history and out of an
+  assistant's context). The app answers with a token that lasts 5 idle minutes, like the window's unlock; the
+  command line keeps it in the data folder (DPAPI) until it runs out or `goatload private lock`. The MCP server never
+  reads it. Five wrong PINs lock unlock out for 5 minutes. An assistant that can also run shell commands could use
+  the command line while it is unlocked, so lock it when done.
+- **Browsers can't use it.** The native messaging host forwards only the extension's own messages, never `cmd`.
+
 ## Testing
 
 - Core logic (rules, categorizing, private matching, PIN, store, aria2 RPC client) gets unit
@@ -249,6 +289,9 @@ Sketch:
   tests or commits: the private-site list starts empty and the first-run setup asks Chris to fill
   it (Vickie's call, so the repo can go public one day without awkwardness).
 - Extension: tests for rule matching and message shape; manual check in Chrome, Edge, Firefox.
+- Command line and MCP: unit tests for the catalog, argument parsing, settings keys and every command (on a fake
+  engine); end-to-end tests run `goatload.exe` against a real `Goatload.exe` in its own data folder
+  (`GOATLOAD_DATA`), and talk MCP to `goatload mcp` (handshake, tools list, calls).
 - A benchmark note: same large file through IDM and Goatload on Chris's connection.
 
 ## Left to the builder
