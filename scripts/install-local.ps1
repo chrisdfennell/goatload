@@ -10,9 +10,12 @@ if (Get-Process Goatload -ErrorAction SilentlyContinue) { throw 'Goatload is run
 dotnet publish (Join-Path $root 'src/Goatload.App') -c Release -o $dest -v q
 if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
 
-# The engine and the extension travel with the app (ToolPaths looks in <app>\tools first).
+# The engines (aria2, yt-dlp, ffmpeg) and the extension travel with the app (ToolPaths looks in <app>\tools first).
+foreach ($exe in 'aria2\aria2c.exe', 'yt-dlp\yt-dlp.exe', 'ffmpeg\ffmpeg.exe', 'ffmpeg\ffprobe.exe') {
+    if (-not (Test-Path (Join-Path $root "tools\$exe"))) { throw "tools\$exe missing: run scripts/get-tools.ps1 first" }
+}
 New-Item -ItemType Directory -Force (Join-Path $dest 'tools') | Out-Null
-Copy-Item (Join-Path $root 'tools/aria2') (Join-Path $dest 'tools') -Recurse -Force
+Copy-Item (Join-Path $root 'tools/*') (Join-Path $dest 'tools') -Recurse -Force
 $ext = Join-Path $dest 'extension'
 if (Test-Path $ext) { Remove-Item $ext -Recurse -Force }
 New-Item -ItemType Directory $ext | Out-Null
