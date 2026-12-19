@@ -76,7 +76,7 @@ begin
       mbCriticalError, MB_OK, IDOK);
 end;
 
-// True while a Goatload.exe or aria2c.exe started from Dir (or below it) is running.
+// True while a Goatload.exe, aria2c.exe or yt-dlp.exe (its daily -U can outlive Goatload) started from Dir (or below it) is running.
 function RunningFrom(const Dir: String): Boolean;
 var
   Locator, Wmi, Procs, P: Variant;
@@ -88,7 +88,7 @@ begin
   try
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Wmi := Locator.ConnectServer('.', 'root\CIMV2');
-    Procs := Wmi.ExecQuery('SELECT ExecutablePath FROM Win32_Process WHERE Name = ''Goatload.exe'' OR Name = ''aria2c.exe''');
+    Procs := Wmi.ExecQuery('SELECT ExecutablePath FROM Win32_Process WHERE Name = ''Goatload.exe'' OR Name = ''aria2c.exe'' OR Name = ''yt-dlp.exe''');
     for I := 0 to Procs.Count - 1 do
     begin
       P := Procs.ItemIndex(I);
@@ -104,7 +104,7 @@ begin
   end;
 end;
 
-// Asks a running Goatload to quit (aria2 keeps its .aria2 files) and waits up to 15 s for it and its aria2c to exit.
+// Asks a running Goatload to quit (aria2 keeps its .aria2 files) and waits up to 15 s for it, aria2c and yt-dlp to exit.
 function QuitGoatload(): Boolean;
 var
   Exe: String;
@@ -149,6 +149,25 @@ begin
       IntToStr(Code) + '). Run Setup again to retry.', mbError, MB_OK, IDOK);
 end;
 
+// Deletes only what Goatload writes in its data folder: a private or download folder may have been put inside it.
+procedure DeleteGoatloadData();
+var
+  Data: String;
+begin
+  Data := ExpandConstant('{localappdata}\Goatload\');
+  DeleteFile(Data + 'settings.json');
+  DeleteFile(Data + 'settings.json.tmp');
+  DeleteFile(Data + 'settings.bad.json');
+  DeleteFile(Data + 'private.bin');
+  DeleteFile(Data + 'private.bin.tmp');
+  DeleteFile(Data + 'dht.dat');
+  DelTree(Data + 'goatload.db*', False, True, False); // the database and its -wal/-shm/-journal files
+  DelTree(Data + 'torrents', True, True, True);
+  DelTree(Data + 'tmp', True, True, True);
+  DelTree(Data + 'native-host', True, True, True);
+  RemoveDir(RemoveBackslash(Data)); // fails, keeping the folder, if anything else is still in it
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   // Before [UninstallRun] and the file removal: files still in use would be left behind.
@@ -157,5 +176,5 @@ begin
   if CurUninstallStep = usPostUninstall then
     if SuppressibleMsgBox('Also delete Goatload''s download list and settings? Downloaded files are never touched.',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
-      DelTree(ExpandConstant('{localappdata}\Goatload'), True, True, True);
+      DeleteGoatloadData();
 end;
