@@ -24,6 +24,8 @@ public sealed class FakeAria2 : IAria2
     }
 
     public List<Job> Jobs { get; } = [];
+    /// <summary>Every gid passed to RemoveAsync, in order.</summary>
+    public List<string> Removed { get; } = [];
     public string TorrentName { get; set; } = "Thing";
     public bool RefuseHeldHashes { get; set; }
     public IReadOnlyList<Aria2File> Files { get; set; } = [new(1, "a.bin", 100, 0, true), new(2, "b.bin", 200, 0, true)];
@@ -82,6 +84,7 @@ public sealed class FakeAria2 : IAria2
 
     public Task RemoveAsync(string gid)
     {
+        Removed.Add(gid);
         if (Jobs.FirstOrDefault(j => j.Gid == gid) is { } j) j.Status = "removed";
         return Task.CompletedTask;
     }

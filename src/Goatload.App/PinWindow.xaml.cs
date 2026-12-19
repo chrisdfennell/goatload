@@ -11,7 +11,7 @@ namespace Goatload.App;
 public partial class PinWindow : Window
 {
     private readonly PrivateLock _lock;
-    private bool _busy, _ok;
+    private bool _busy, _ok, _resetting;
 
     private PinWindow(PrivateLock privateLock)
     {
@@ -19,6 +19,7 @@ public partial class PinWindow : Window
         InitializeComponent();
         WindowLook.Attach(this);
         DigitsOnly(PinBox);
+        DigitsOnly(PinAgainBox);
         Loaded += (_, _) => PinBox.Focus();
         Closing += (_, e) => e.Cancel = _busy; // the lock must not open behind a closed prompt
         Closed += (_, _) => PinBox.Clear();
@@ -45,9 +46,33 @@ public partial class PinWindow : Window
         });
     }
 
+    private void Forgot_Click(object sender, RoutedEventArgs e)
+    {
+        var pick = GoatDialog.Ask(this, "Forgot PIN?",
+            "Reset the PIN? Every private download is removed from Goatload. The files stay in your private folder.", null,
+            new Choice("Cancel", IsDefault: true, IsCancel: true), new Choice("Reset PIN", ChoiceLook.Danger));
+        if (pick != 1) return;
+        _resetting = true;
+        Intro.Text = "Pick a new PIN, 4 to 8 digits.";
+        PinLabel.Text = "New";
+        AgainRow.Visibility = Visibility.Visible;
+        ForgotButton.Visibility = Visibility.Collapsed;
+        GoButton.Content = "Set PIN";
+        ErrorText.Visibility = Visibility.Hidden;
+        PinBox.Clear();
+        PinBox.Focus();
+    }
+
+    private void ShowError(string text)
+    {
+        ErrorText.Text = text;
+        ErrorText.Visibility = Visibility.Visible;
+    }
+
     private async void Unlock_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
+        if (_resetting) { await ResetAsync(); return; }
         _busy = true;
         PinBox.IsEnabled = false;
         var ok = await _lock.TryUnlockAsync(PinBox.Password);
@@ -58,6 +83,34 @@ public partial class PinWindow : Window
         ErrorText.Visibility = Visibility.Visible;
         PinBox.Focus();
         Shake();
+    }
+
+    /// <summary>Forgets every private download, sets the new PIN and unlocks with it.</summary>
+    private async Task ResetAsync()
+    {
+        var pin = PinBox.Password;
+        if (!PinHash.IsValidPin(pin)) { ShowError("The PIN is 4 to 8 digits."); return; }
+        if (pin != PinAgainBox.Password) { ShowError("The two PINs don't match."); return; }
+        var app = App.Current;
+        _busy = true;
+        IsEnabled = false;
+        try
+        {
+            await app.Manager.ForgetPrivateAsync();
+            await app.ResetPrivatePinAsync(pin);
+            _ok = await _lock.TryUnlockAsync(pin);
+        }
+        catch (Exception)
+        {
+            _busy = false;
+            IsEnabled = true;
+            GoatDialog.Problem(this, "Couldn't reset the PIN", "Something went wrong while resetting. Try again.");
+            return;
+        }
+        _busy = false;
+        PinBox.Clear();
+        PinAgainBox.Clear();
+        Close();
     }
 
     private void Shake()

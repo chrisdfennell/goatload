@@ -642,15 +642,8 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             try { await delete(); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { left.Add(path); }
         }
-        await StopVideoAsync(id);
         var r = store.Get(id);
-        if (_gidById.Remove(id, out var gid))
-        {
-            _idByGid.Remove(gid);
-            try { await aria2.RemoveAsync(gid); } catch (Aria2Exception) { }
-            await WaitStoppedAsync(gid);
-            await TryRemoveResultAsync(gid);
-        }
+        await StopEngineSideAsync(id);
         store.Delete(id);
         if (r?.Kind == DownloadKind.Video)
         {
@@ -668,6 +661,38 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         if (r?.TorrentFile is { } torrent) await Delete(() => DeleteWithRetryAsync(torrent), torrent);
         PumpVideos();
         return left;
+    });
+
+    /// <summary>Stops the record's yt-dlp run and removes its aria2 job; the record and every file stay. Inside the gate.</summary>
+    private async Task StopEngineSideAsync(long id)
+    {
+        await StopVideoAsync(id);
+        if (_gidById.Remove(id, out var gid))
+        {
+            _idByGid.Remove(gid);
+            try { await aria2.RemoveAsync(gid); } catch (Aria2Exception) { }
+            await WaitStoppedAsync(gid);
+            await TryRemoveResultAsync(gid);
+        }
+    }
+
+    /// <summary>
+    /// Reset PIN: stops every private job, deletes their saved .torrent files and rows. Downloaded files, partial files
+    /// and yt-dlp work folders stay where they are.
+    /// </summary>
+    public Task ForgetPrivateAsync() => Locked(async () =>
+    {
+        foreach (var r in store.ListAll().Where(r => r.IsPrivate))
+        {
+            await StopEngineSideAsync(r.Id);
+            if (r.TorrentFile is { } torrent)
+            {
+                try { await DeleteWithRetryAsync(torrent); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // a held .torrent must not block the reset
+            }
+        }
+        store.DeletePrivate();
+        PumpVideos();
     });
 
     /// <summary>

@@ -319,6 +319,13 @@ public partial class App : Application
         _main?.ShowPrivateNode();
     }
 
+    /// <summary>Forgot PIN: new hash into the vault (PBKDF2 off the UI thread), then the cached config follows.</summary>
+    public async Task ResetPrivatePinAsync(string newPin)
+    {
+        await Task.Run(() => Vault.ResetPin(newPin));
+        PrivateConfig = Vault.Load();
+    }
+
     /// <summary>True when private mode is set up; otherwise runs the setup from the private-folder step first.</summary>
     public bool EnsurePrivateSetup(Window? owner = null)
     {

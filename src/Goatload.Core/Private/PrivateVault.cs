@@ -23,6 +23,13 @@ public sealed class PrivateVault(string dataDir)
         File.Move(tmp, FilePath, overwrite: true);
     }
 
+    /// <summary>Forgot PIN: keeps the folder and sites, replaces the hash. Slow (PBKDF2): call off the UI thread.</summary>
+    public void ResetPin(string newPin)
+    {
+        var c = Load() ?? throw new InvalidOperationException("Private mode isn't set up.");
+        Save(c with { Pin = PinHash.Create(newPin) });
+    }
+
     public static void PrepareFolder(string folder)
     {
         Directory.CreateDirectory(folder);

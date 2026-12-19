@@ -11,20 +11,38 @@
         </DockPanel>
         <Border Height="3" Background="{DynamicResource Barn}" />
 
-        <TextBlock Text="Type your PIN to open the private downloads." Style="{StaticResource Body}" TextWrapping="Wrap" Margin="20,16,20,12" />
+        <TextBlock x:Name="Intro" Text="Type your PIN to open the private downloads." Style="{StaticResource Body}" TextWrapping="Wrap" Margin="20,16,20,12" />
         <DockPanel Margin="20,0,20,0">
-            <TextBlock Text="PIN" Style="{StaticResource Stamp}" Width="48" VerticalAlignment="Center" />
+            <TextBlock x:Name="PinLabel" Text="PIN" Style="{StaticResource Stamp}" Width="48" VerticalAlignment="Center" />
             <PasswordBox x:Name="PinBox" AutomationProperties.Name="PIN" Width="150" MaxLength="8" HorizontalAlignment="Left">
                 <PasswordBox.RenderTransform>
                     <TranslateTransform x:Name="Nudge" />
                 </PasswordBox.RenderTransform>
             </PasswordBox>
         </DockPanel>
+        <DockPanel x:Name="AgainRow" Margin="20,8,20,0" Visibility="Collapsed">
+            <TextBlock Text="Again" Style="{StaticResource Stamp}" Width="48" VerticalAlignment="Center" />
+            <PasswordBox x:Name="PinAgainBox" AutomationProperties.Name="PIN again" Width="150" MaxLength="8" HorizontalAlignment="Left" />
+        </DockPanel>
         <TextBlock x:Name="ErrorText" Text="That's not the PIN." Foreground="{DynamicResource Barn}" Margin="68,6,20,0" Visibility="Hidden" />
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,14,20,18">
-            <Button Style="{StaticResource PlainButton}" Content="Cancel" IsCancel="True" />
-            <Button Style="{StaticResource PrimaryButton}" Content="Unlock" Margin="8,0,0,0" IsDefault="True" Click="Unlock_Click" />
-        </StackPanel>
+        <DockPanel Margin="20,14,20,18" LastChildFill="False">
+            <Button x:Name="ForgotButton" DockPanel.Dock="Left" Content="Forgot PIN?" Click="Forgot_Click" Cursor="Hand" VerticalAlignment="Center"
+                    AutomationProperties.Name="Forgot PIN?">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <TextBlock x:Name="T" Text="{TemplateBinding Content}" Foreground="{DynamicResource Hay}" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="T" Property="TextDecorations" Value="Underline" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="T" Property="TextDecorations" Value="Underline" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Style="{StaticResource PlainButton}" Content="Cancel" IsCancel="True" />
+                <Button x:Name="GoButton" Style="{StaticResource PrimaryButton}" Content="Unlock" Margin="8,0,0,0" IsDefault="True" Click="Unlock_Click" />
+            </StackPanel>
+        </DockPanel>
     </StackPanel>
 </Window>
