@@ -10,7 +10,12 @@ namespace Goatload.Core.Store;
 public sealed class DownloadStore : IDisposable
 {
     private const string HeadersPurpose = "Goatload.headers";
-    private const string Columns = "id, kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height, info_hash, torrent_file, selected_files, uploaded_bytes";
+    private const string PrivatePurpose = "Goatload.private";
+    private const string Columns = "id, kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height, info_hash, torrent_file, selected_files, uploaded_bytes, sealed";
+
+    /// <summary>A private row's identifying fields, kept only DPAPI-sealed; its plain columns stay empty.</summary>
+    private sealed record Sealed(string Url, string? FinalUrl, string? PageUrl, string FileName, string Dir, string? Error,
+        IReadOnlyList<SniffedStream>? Streams, string? TorrentFile, string? InfoHash);
 
     private readonly SqliteConnection _c;
     private readonly Lock _lock = new();
@@ -20,6 +25,9 @@ public sealed class DownloadStore : IDisposable
         _c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Pooling = false }.ToString());
         _c.Open();
         Schema.Migrate(_c);
+        using var cmd = _c.CreateCommand();
+        cmd.CommandText = "PRAGMA secure_delete=ON"; // a row turned private, or deleted, leaves no old text in freed pages
+        cmd.ExecuteNonQuery();
     }
 
     public void Dispose() => _c.Dispose();
@@ -30,8 +38,8 @@ public sealed class DownloadStore : IDisposable
         {
             using var cmd = _c.CreateCommand();
             cmd.CommandText = """
-                INSERT INTO downloads (kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height, info_hash, torrent_file, selected_files, uploaded_bytes)
-                VALUES ($kind, $url, $final_url, $page_url, $file_name, $dir, $category, $status, $total_bytes, $done_bytes, $is_private, $created_at, $finished_at, $error, $headers, $streams_json, $quality_height, $info_hash, $torrent_file, $selected_files, $uploaded_bytes);
+                INSERT INTO downloads (kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height, info_hash, torrent_file, selected_files, uploaded_bytes, sealed)
+                VALUES ($kind, $url, $final_url, $page_url, $file_name, $dir, $category, $status, $total_bytes, $done_bytes, $is_private, $created_at, $finished_at, $error, $headers, $streams_json, $quality_height, $info_hash, $torrent_file, $selected_files, $uploaded_bytes, $sealed);
                 SELECT last_insert_rowid();
                 """;
             Bind(cmd, r);
@@ -49,7 +57,7 @@ public sealed class DownloadStore : IDisposable
                     category=$category, status=$status, total_bytes=$total_bytes, done_bytes=$done_bytes, is_private=$is_private,
                     created_at=$created_at, finished_at=$finished_at, error=$error, headers=$headers,
                     streams_json=$streams_json, quality_height=$quality_height,
-                    info_hash=$info_hash, torrent_file=$torrent_file, selected_files=$selected_files, uploaded_bytes=$uploaded_bytes
+                    info_hash=$info_hash, torrent_file=$torrent_file, selected_files=$selected_files, uploaded_bytes=$uploaded_bytes, sealed=$sealed
                 WHERE id=$id
                 """;
             Bind(cmd, r);
@@ -65,12 +73,14 @@ public sealed class DownloadStore : IDisposable
     public IReadOnlyList<DownloadRecord> ListUnfinished() =>
         Query("WHERE status IN ('Queued','Downloading','Paused','Joining','GettingInfo','PickingFiles','Seeding') ORDER BY created_at, id");
 
+    // Private rows can only be matched once unsealed, so they all come back and the match is made here.
     public DownloadRecord? FindResumable(string url) =>
-        Query("WHERE status IN ('Paused','Expired','Failed') AND done_bytes > 0 AND (url = $p OR final_url = $p) ORDER BY created_at DESC, id DESC LIMIT 1", url)
-            .FirstOrDefault();
+        Query("WHERE status IN ('Paused','Expired','Failed') AND done_bytes > 0 AND (url = $p OR final_url = $p OR sealed IS NOT NULL) ORDER BY created_at DESC, id DESC", url)
+            .FirstOrDefault(r => r.Url == url || r.FinalUrl == url);
 
     public DownloadRecord? FindByInfoHash(string hash) =>
-        Query("WHERE info_hash = $p COLLATE NOCASE LIMIT 1", hash).FirstOrDefault();
+        Query("WHERE info_hash = $p COLLATE NOCASE OR sealed IS NOT NULL ORDER BY id", hash)
+            .FirstOrDefault(r => string.Equals(r.InfoHash, hash, StringComparison.OrdinalIgnoreCase));
 
     public void Delete(long id)
     {
@@ -79,6 +89,17 @@ public sealed class DownloadStore : IDisposable
             using var cmd = _c.CreateCommand();
             cmd.CommandText = "DELETE FROM downloads WHERE id = $id";
             cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Reset PIN: every private record goes (their files stay where they are).</summary>
+    public void DeletePrivate()
+    {
+        lock (_lock)
+        {
+            using var cmd = _c.CreateCommand();
+            cmd.CommandText = "DELETE FROM downloads WHERE is_private = 1";
             cmd.ExecuteNonQuery();
         }
     }
@@ -100,6 +121,14 @@ public sealed class DownloadStore : IDisposable
     private static void Bind(SqliteCommand cmd, DownloadRecord r)
     {
         object N(object? v) => v ?? DBNull.Value;
+        byte[]? @sealed = null;
+        if (r.IsPrivate)
+        {
+            @sealed = Secrets.Protect(JsonSerializer.SerializeToUtf8Bytes(
+                new Sealed(r.Url, r.FinalUrl, r.PageUrl, r.FileName, r.Dir, r.Error, r.Streams, r.TorrentFile, r.InfoHash)), PrivatePurpose);
+            // url, file_name and dir are NOT NULL columns: empty strings there.
+            r = r with { Url = "", FinalUrl = null, PageUrl = null, FileName = "", Dir = "", Error = null, Streams = null, TorrentFile = null, InfoHash = null };
+        }
         var headers = r.Status == DownloadStatus.Finished || r.Headers == null
             ? null
             : Secrets.Protect(JsonSerializer.SerializeToUtf8Bytes(r.Headers), HeadersPurpose);
@@ -124,6 +153,7 @@ public sealed class DownloadStore : IDisposable
         cmd.Parameters.AddWithValue("$torrent_file", N(r.TorrentFile));
         cmd.Parameters.AddWithValue("$selected_files", N(r.SelectedFiles));
         cmd.Parameters.AddWithValue("$uploaded_bytes", r.UploadedBytes);
+        cmd.Parameters.Add("$sealed", SqliteType.Blob).Value = N(@sealed);
     }
 
     private static DownloadRecord Read(SqliteDataReader rd)
@@ -135,7 +165,7 @@ public sealed class DownloadStore : IDisposable
             try { headers = JsonSerializer.Deserialize<RequestHeaders>(Secrets.Unprotect((byte[])rd[15], HeadersPurpose)); }
             catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException) { } // another user's or a damaged blob: the job just has no headers
         }
-        return new DownloadRecord
+        var rec = new DownloadRecord
         {
             Id = rd.GetInt64(0),
             Kind = Enum.Parse<DownloadKind>(rd.GetString(1)),
@@ -159,6 +189,15 @@ public sealed class DownloadStore : IDisposable
             TorrentFile = S(19),
             SelectedFiles = S(20),
             UploadedBytes = rd.GetInt64(21),
+        };
+        if (rd.IsDBNull(22)) return rec;
+        Sealed? s = null;
+        try { s = JsonSerializer.Deserialize<Sealed>(Secrets.Unprotect((byte[])rd[22], PrivatePurpose)); }
+        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException) { } // another user's or a damaged blob: shown nameless
+        return s == null ? rec : rec with
+        {
+            Url = s.Url, FinalUrl = s.FinalUrl, PageUrl = s.PageUrl, FileName = s.FileName, Dir = s.Dir, Error = s.Error,
+            Streams = s.Streams, TorrentFile = s.TorrentFile, InfoHash = s.InfoHash,
         };
     }
 }

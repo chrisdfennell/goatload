@@ -660,6 +660,110 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         return left;
     });
 
+    /// <summary>
+    /// Moves a stopped download's data into <paramref name="privateFolder"/> and seals its record. Allowed for Finished,
+    /// Paused, Queued, Failed and Expired; an unfinished one is handed back to aria2 paused, so it still resumes.
+    /// </summary>
+    public Task MarkPrivateAsync(long id, string privateFolder) => Locked(async () =>
+    {
+        if (store.Get(id) is not { } r || r.IsPrivate) return;
+        if (r.Status is not (DownloadStatus.Finished or DownloadStatus.Paused or DownloadStatus.Queued or DownloadStatus.Failed or DownloadStatus.Expired)
+            || _videos.ContainsKey(id))
+            throw new InvalidOperationException("Pause the download before marking it private");
+        if (_gidById.Remove(id, out var gid))
+        {
+            _idByGid.Remove(gid);
+            try { await aria2.RemoveAsync(gid); } catch (Aria2Exception) { }
+            await WaitStoppedAsync(gid);
+            // A queued job may have run, or even finished, since the last poll.
+            try
+            {
+                var s = await aria2.TellStatusAsync(gid);
+                r = r.Kind == DownloadKind.Torrent ? ApplyTorrent(r, s, time.GetUtcNow()) : Apply(r, s, time.GetUtcNow());
+            }
+            catch (Aria2Exception) { }
+            await TryRemoveResultAsync(gid);
+        }
+        Directory.CreateDirectory(privateFolder);
+        var finished = r.Status == DownloadStatus.Finished;
+        // A torrent whose files were never picked has nothing of its own on disk (its name may be someone else's folder).
+        var unpicked = r.Kind == DownloadKind.Torrent && r.SelectedFiles == null;
+        var name = FileNames.Unique(privateFolder, r.FileName, Reserved(id));
+        var target = r with { IsPrivate = true, Dir = privateFolder, FileName = name };
+        var moves = new List<(string From, string To, bool Folder)>();
+        if (unpicked) target = r with { IsPrivate = true, Dir = privateFolder };
+        else if (r.Kind == DownloadKind.Torrent)
+        {
+            // aria2 names the torrent's folder itself, so a taken name gets a job folder of its own (as StartTorrentAsync does).
+            target = r with { IsPrivate = true, Dir = name == r.FileName ? privateFolder : Path.Combine(privateFolder, name) };
+            moves.Add((r.FullPath, target.FullPath, true));
+            moves.Add((r.FullPath + ".aria2", target.FullPath + ".aria2", false));
+        }
+        else
+        {
+            moves.Add((r.FullPath, target.FullPath, false));
+            moves.Add(r.Kind == DownloadKind.Video
+                ? (VideoJobRunner.WorkDir(r.Dir, Path.GetFileNameWithoutExtension(r.FileName)), VideoJobRunner.WorkDir(privateFolder, Path.GetFileNameWithoutExtension(name)), true)
+                : (r.FullPath + ".aria2", target.FullPath + ".aria2", false));
+        }
+        Exception? failed = null;
+        try { MoveAll(moves); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            failed = e;
+            target = r; // MoveAll put everything back: the record stays where the data is
+        }
+        // StartTorrentAsync's "dir\Name (2)" job folder, now empty, would still show the name.
+        var stem = r.FileName[..^FileNames.Extension(r.FileName).Length];
+        if (failed == null && r.Kind == DownloadKind.Torrent && !unpicked && Path.GetFileName(r.Dir).StartsWith(stem + " (", StringComparison.Ordinal))
+        {
+            try { if (Directory.Exists(r.Dir) && !Directory.EnumerateFileSystemEntries(r.Dir).Any()) Directory.Delete(r.Dir); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        var unfinished = !finished && !unpicked;
+        if (unfinished) target = target with { Status = DownloadStatus.Paused, Error = null };
+        if (!unfinished || target.Kind == DownloadKind.Video) store.Update(target); // yt-dlp jobs have no aria2 job to re-add
+        else
+        {
+            try { await ReAddAsync(target, pause: true); }
+            catch (Exception e) when (e is Aria2Exception or IOException) { store.Update(target with { Status = DownloadStatus.Failed, Error = e.Message }); }
+        }
+        // The message is shown as is: no names or paths in it.
+        if (failed != null) throw new IOException("Couldn't move the files to the private folder", failed);
+    });
+
+    /// <summary>Moves each existing entry in order, never over anything; on a failure the ones already moved go back.</summary>
+    private static void MoveAll(IEnumerable<(string From, string To, bool Folder)> moves)
+    {
+        var done = new Stack<(string From, string To, bool Folder)>();
+        try
+        {
+            foreach (var m in moves)
+                if (MoveEntry(m.From, m.To, m.Folder)) done.Push(m);
+        }
+        catch
+        {
+            foreach (var m in done) MoveEntry(m.To, m.From, m.Folder);
+            throw;
+        }
+    }
+
+    // shortcut: Directory.Move can't cross drives, so a video work folder or torrent folder on another drive than the
+    // private folder fails (nothing lost, the record stays put); copy-then-delete if Chris's private folder is elsewhere.
+    private static bool MoveEntry(string from, string to, bool folder)
+    {
+        if (folder && Directory.Exists(from))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            Directory.Move(from, to);
+            return true;
+        }
+        if (!File.Exists(from)) return false;
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Move(from, to);
+        return true;
+    }
+
     public Task PollOnceAsync() => Locked(async () =>
     {
         var all = await aria2.TellAllAsync();

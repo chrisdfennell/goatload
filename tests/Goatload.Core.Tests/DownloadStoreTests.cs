@@ -111,8 +111,8 @@ public sealed class DownloadStoreTests : IDisposable
         Schema.Migrate(c);
         using var cmd = c.CreateCommand();
         cmd.CommandText = "PRAGMA user_version";
-        Assert.Equal(3L, (long)cmd.ExecuteScalar()!);
-        Assert.Equal(3, Schema.Current);
+        Assert.Equal(4L, (long)cmd.ExecuteScalar()!);
+        Assert.Equal(4, Schema.Current);
     }
 
     [Fact]
@@ -204,5 +204,111 @@ public sealed class DownloadStoreTests : IDisposable
         cmd.CommandText = "SELECT headers FROM downloads WHERE id = $id";
         cmd.Parameters.AddWithValue("$id", id);
         Assert.DoesNotContain("SECRETCOOKIE", Encoding.UTF8.GetString((byte[])cmd.ExecuteScalar()!));
+    }
+
+    private static DownloadRecord Private() => new()
+    {
+        Kind = DownloadKind.Torrent, Url = "https://example.com/v/1", FinalUrl = "https://cdn.example.com/v/1", PageUrl = "https://example.com/page",
+        FileName = "secret-clip.mp4", Dir = @"C:\hush\stash", Category = Category.Video, Status = DownloadStatus.Paused, DoneBytes = 5,
+        TotalBytes = 10, IsPrivate = true, CreatedAt = T0, Error = "secret-error", InfoHash = "secrethash", TorrentFile = @"C:\t\secret.torrent",
+        Streams = [new Goatload.Core.Video.SniffedStream(new Uri("https://media.example.com/secret.m3u8"), "hls", null)],
+        Headers = new RequestHeaders("a=b", null, "UA/1"),
+    };
+
+    [Fact]
+    public void PrivateRow_DbBytesHaveNoNameOrUrl()
+    {
+        using var store = new DownloadStore(DbPath);
+        var id = store.Insert(Private());
+        store.Update(store.Get(id)! with { DoneBytes = 6 });
+        using (var c = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "PRAGMA wal_checkpoint(FULL)";
+            cmd.ExecuteNonQuery();
+        }
+        foreach (var f in new[] { DbPath, DbPath + "-wal" })
+        {
+            using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var ms = new MemoryStream();
+            fs.CopyTo(ms);
+            var text = Encoding.UTF8.GetString(ms.ToArray());
+            foreach (var secret in new[] { "secret-clip.mp4", "https://example.com/v/1", "example.com", "hush", "secret" })
+                Assert.DoesNotContain(secret, text);
+        }
+    }
+
+    [Fact]
+    public void PrivateRow_RoundTrips()
+    {
+        using var store = new DownloadStore(DbPath);
+        var id = store.Insert(Private());
+        var got = store.Get(id)!;
+        Assert.Equal(Private().Streams, got.Streams);
+        Assert.Equal(Private() with { Id = id, Streams = got.Streams }, got); // records compare lists by reference
+        Assert.Equal(got.Url, Assert.Single(store.ListAll()).Url);
+        Assert.Equal(id, Assert.Single(store.ListUnfinished()).Id);
+        Assert.Equal(id, store.FindByInfoHash("SECRETHASH")!.Id);
+
+        // Turned back public, the plain columns hold the values again.
+        store.Update(got with { IsPrivate = false });
+        var pubAgain = store.Get(id)!;
+        Assert.Equal(got with { IsPrivate = false, Streams = pubAgain.Streams }, pubAgain);
+        Assert.Equal(Private().Streams, pubAgain.Streams);
+
+        var pub = store.Insert(Rec());
+        store.Insert(Private());
+        store.DeletePrivate();
+        Assert.Equal([id, pub], store.ListAll().Select(r => r.Id).Order());
+    }
+
+    [Fact]
+    public void FindResumable_FindsPrivate()
+    {
+        using var store = new DownloadStore(DbPath);
+        store.Insert(Rec("https://example.com/v/1", DownloadStatus.Paused, done: 5, created: T0));
+        var priv = store.Insert(Private() with { CreatedAt = T0.AddHours(1) });
+        store.Insert(Private() with { Url = "https://example.org/other", FinalUrl = null, CreatedAt = T0.AddHours(2) });
+        Assert.Equal(priv, store.FindResumable("https://example.com/v/1")!.Id);
+        Assert.Equal(priv, store.FindResumable("https://cdn.example.com/v/1")!.Id);
+        Assert.Null(store.FindResumable("https://example.com/none"));
+    }
+
+    [Fact]
+    public void Migrate_V3ToV4_ExistingRowsStayPublic()
+    {
+        using (var c = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE downloads(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, url TEXT NOT NULL, final_url TEXT, page_url TEXT,
+                    file_name TEXT NOT NULL, dir TEXT NOT NULL, category TEXT NOT NULL, status TEXT NOT NULL, total_bytes INTEGER,
+                    done_bytes INTEGER NOT NULL DEFAULT 0, is_private INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+                    finished_at TEXT, error TEXT, headers BLOB, streams_json TEXT, quality_height INTEGER,
+                    info_hash TEXT, torrent_file TEXT, selected_files TEXT, uploaded_bytes INTEGER NOT NULL DEFAULT 0);
+                INSERT INTO downloads(kind, url, file_name, dir, category, status, done_bytes, created_at, info_hash)
+                    VALUES ('Torrent', 'magnet:?xt=urn:btih:abc', 'old', 'C:\dl', 'Torrents', 'Paused', 42, '2026-12-19T10:00:00.0000000+00:00', 'abc');
+                PRAGMA user_version = 3;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        using (var store = new DownloadStore(DbPath))
+        {
+            var r = Assert.Single(store.ListAll());
+            Assert.False(r.IsPrivate);
+            Assert.Equal(("magnet:?xt=urn:btih:abc", "old", @"C:\dl", 42L), (r.Url, r.FileName, r.Dir, r.DoneBytes));
+            Assert.Equal(r.Id, store.FindByInfoHash("abc")!.Id);
+            store.Update(r with { DoneBytes = 43 });
+        }
+        using var c2 = new SqliteConnection($"Data Source={DbPath};Pooling=False");
+        c2.Open();
+        using var q = c2.CreateCommand();
+        q.CommandText = "SELECT url, sealed IS NULL FROM downloads";
+        using var rd = q.ExecuteReader();
+        Assert.True(rd.Read());
+        Assert.Equal("magnet:?xt=urn:btih:abc", rd.GetString(0));
+        Assert.Equal(1L, rd.GetInt64(1));
     }
 }
