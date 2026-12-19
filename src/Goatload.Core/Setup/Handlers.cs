@@ -45,7 +45,7 @@ public static class Handlers
         using (var k = hkcu.OpenSubKey(Classes + ".torrent"))
         {
             var o = k?.OpenSubKey("OpenWithProgids");
-            var empty = k != null && k.GetValueNames().Length == 0 && k.SubKeyCount == 1 && o!.GetValueNames().Length == 0 && o.SubKeyCount == 0;
+            var empty = k != null && k.GetValueNames().Length == 0 && k.SubKeyCount == 1 && o != null && o.GetValueNames().Length == 0 && o.SubKeyCount == 0;
             o?.Dispose();
             if (empty) { k!.Dispose(); hkcu.DeleteSubKeyTree(Classes + ".torrent", false); }
         }

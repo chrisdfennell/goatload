@@ -168,10 +168,14 @@ public partial class App : Application
             }
             else if (kind == ArgKind.Magnet) ShowMain();
         }
-        catch (Exception ex) when (ex is NotATorrentException or IOException or UnauthorizedAccessException)
+        catch (NotATorrentException ex)
         {
-            GoatDialog.Problem(null, ex is NotATorrentException ? ex.Message : "Goatload couldn't read that file",
-                ex is NotATorrentException ? "Nothing was added." : ex.Message);
+            GoatDialog.Problem(null, ex.Message, "Nothing was added.");
+        }
+        catch (Exception ex)
+        {
+            // aria2 refusing a magnet or file must never take the app (and its downloads) down.
+            GoatDialog.Problem(null, "Goatload couldn't add that", ex.Message);
         }
     }
 

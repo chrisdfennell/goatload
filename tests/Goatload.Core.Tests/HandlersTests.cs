@@ -72,6 +72,26 @@ public sealed class HandlersTests : IDisposable
     }
 
     [Fact]
+    public void Unregister_WithUnrelatedSubkeyInTorrentKey_DoesNotThrowAndFinishesCleanup()
+    {
+        Handlers.Register(_root, Exe);
+        using (var n = _root.CreateSubKey(@"Software\Classes\.torrent\ShellNew")) n.SetValue("NullFile", "");
+        Handlers.Unregister(_root);
+        Assert.NotNull(_root.OpenSubKey(@"Software\Classes\.torrent\ShellNew"));
+        Assert.Null(Get(@"Software\Classes\.torrent"));
+        Assert.Null(Get(@"Software\Classes\magnet"));
+        Assert.Null(Get(@"Software\RegisteredApplications", "Goatload"));
+    }
+
+    [Fact]
+    public void Unregister_AfterRegister_RemovesTorrentKey()
+    {
+        Handlers.Register(_root, Exe);
+        Handlers.Unregister(_root);
+        Assert.Null(_root.OpenSubKey(@"Software\Classes\.torrent"));
+    }
+
+    [Fact]
     public void State_TakenByOther_WhenUserChoiceElsewhere()
     {
         Handlers.Register(_root, Exe);
