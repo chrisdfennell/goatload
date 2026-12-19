@@ -118,6 +118,14 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 chrome.runtime.onStartup.addListener(hello);
 
+/** A private download Goatload didn't take: a red "!" on the button, the tooltip says what to do. Names nothing. */
+async function tellNotRunning(tabId) {
+  const where = tabId >= 0 ? { tabId } : {};
+  await chrome.action.setBadgeText({ ...where, text: "!" });
+  await chrome.action.setBadgeBackgroundColor({ ...where, color: "#9B3328" });
+  await chrome.action.setTitle({ ...where, title: "Start Goatload and try again" });
+}
+
 chrome.contextMenus.onClicked.addListener(createMenuClick({
-  ...deps, grabVideo, download: (url) => chrome.downloads.download({ url }),
+  ...deps, grabVideo, tellNotRunning, download: (url) => chrome.downloads.download({ url }),
 }));

@@ -149,10 +149,11 @@ test("buildCatchMessage: unknown size and name", () => {
   assert.equal(m.referrer, null);
 });
 
-function menuSetup(reply) {
+function menuSetup(reply, grabbed = true) {
   const sent = [];
   const grabs = [];
   const downloads = [];
+  const told = [];
   const onClicked = createMenuClick({
     sendNative: async (msg) => { sent.push(msg); return reply; },
     getCookies: async () => "sid=1",
@@ -160,10 +161,11 @@ function menuSetup(reply) {
     setRules: async () => {},
     bypass: createBypass(() => 0),
     download: async (url) => downloads.push(url),
-    grabVideo: async (tabId, o) => { grabs.push([tabId, o]); return true; },
+    grabVideo: async (tabId, o) => { grabs.push([tabId, o]); return grabbed; },
+    tellNotRunning: async (tabId) => told.push(tabId),
     userAgent: "UA/1",
   });
-  return { onClicked, sent, grabs, downloads };
+  return { onClicked, sent, grabs, downloads, told };
 }
 
 const menuFor = (context, isPrivate) => MENUS.find((m) => m.contexts.includes(context) && m.private === isPrivate);
@@ -184,8 +186,29 @@ test("private menu sends private:true (page)", async () => {
   assert.deepEqual(s.grabs, [[4, { clicked: null, isPrivate: true }], [4, { clicked: null, isPrivate: false }]]);
 });
 
-test("private menu: Goatload refuses → the browser downloads it", async () => {
+test("private menu: Goatload refuses → never the browser, Chris is told instead", async () => {
   const s = menuSetup({ ok: true, accepted: false });
   await s.onClicked({ menuItemId: menuFor("image", true).id, srcUrl: "https://example.com/p.png" }, { id: 4 });
+  assert.deepEqual(s.downloads, []);
+  assert.deepEqual(s.told, [4]);
+});
+
+test("private menu: no answer from Goatload → never the browser, Chris is told instead", async () => {
+  const s = menuSetup(null);
+  await s.onClicked({ menuItemId: menuFor("link", true).id, linkUrl: "https://example.com/a.zip" }, { id: 7 });
+  assert.deepEqual(s.downloads, []);
+  assert.deepEqual(s.told, [7]);
+});
+
+test("private video menu: Goatload doesn't take it → Chris is told", async () => {
+  const s = menuSetup(null, false);
+  await s.onClicked({ menuItemId: menuFor("page", true).id, pageUrl: "https://example.com/" }, { id: 4 });
+  assert.deepEqual(s.told, [4]);
+});
+
+test("public menu: Goatload refuses → the browser downloads it", async () => {
+  const s = menuSetup({ ok: true, accepted: false });
+  await s.onClicked({ menuItemId: menuFor("image", false).id, srcUrl: "https://example.com/p.png" }, { id: 4 });
   assert.deepEqual(s.downloads, ["https://example.com/p.png"]);
+  assert.deepEqual(s.told, []);
 });

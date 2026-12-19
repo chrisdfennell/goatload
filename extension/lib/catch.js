@@ -78,15 +78,20 @@ export const MENUS = [
   { id: "goatload-video-private", title: "Download privately with Goatload", contexts: ["video", "page"], video: true, private: true },
 ];
 
-/** Handles contextMenus.onClicked. A file Goatload doesn't accept goes to the browser, so it's never lost. */
-export function createMenuClick({ sendNative, getCookies, getWindow, setRules, bypass, download, grabVideo, userAgent }) {
+/**
+ * Handles contextMenus.onClicked. A public file Goatload doesn't accept goes to the browser, so it's never lost.
+ * A private one never does (it would land in the browser's downloads): Chris is told to start Goatload instead.
+ */
+export function createMenuClick({ sendNative, getCookies, getWindow, setRules, bypass, download, grabVideo, tellNotRunning, userAgent }) {
   return async function onClicked(info, tab) {
     const menu = MENUS.find((m) => m.id === info.menuItemId);
     if (!menu) return;
+    const tell = () => quiet(() => tellNotRunning(tab?.id));
     if (menu.video) {
       if (!(tab?.id >= 0)) return;
       const src = info.mediaType === "video" && /^https?:/i.test(info.srcUrl || "") ? info.srcUrl : null;
-      await grabVideo(tab.id, { clicked: src && { url: src, kind: classify(src, "") ?? "file", size: null }, isPrivate: menu.private });
+      const taken = await grabVideo(tab.id, { clicked: src && { url: src, kind: classify(src, "") ?? "file", size: null }, isPrivate: menu.private });
+      if (!taken && menu.private) await tell();
       return;
     }
     const url = info.linkUrl || info.srcUrl;
@@ -99,6 +104,10 @@ export function createMenuClick({ sendNative, getCookies, getWindow, setRules, b
     } catch { reply = null; }
     if (reply?.accepted === true) {
       if (reply.rules) await setRules(reply.rules);
+      return;
+    }
+    if (menu.private) {
+      await tell();
       return;
     }
     // Goatload didn't take it: never lose the download, let the browser have it (and not catch it again).
