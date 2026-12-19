@@ -76,4 +76,12 @@ public sealed class YtDlpArgsTests
         Assert.Equal("https://media.test/p", a[^1]);
         Assert.Equal("--", a[^2]);
     }
+
+    [Fact]
+    public void YtDlpArgs_NoThumbnails()
+    {
+        var all = YtDlpArgs.Build(Spec(720, "UA", "c.txt", new Uri("https://page.test/"), @"C:\ff"))
+            .Concat(YtDlpArgs.Probe(new Uri("https://media.test/watch/1"), null, null, null));
+        Assert.DoesNotContain(all, x => x is "--write-thumbnail" or "--embed-thumbnail" or "--write-all-thumbnails");
+    }
 }

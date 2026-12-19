@@ -87,6 +87,7 @@ public sealed class MainViewModel : Bindable
     private bool _isEmpty = true;
     private double _taskbarProgress;
     private bool _anyActive;
+    private bool _privateUnlocked;
 
     public ObservableCollection<DownloadRow> Rows { get; } = [];
     public ICollectionView View { get; }
@@ -94,14 +95,31 @@ public sealed class MainViewModel : Bindable
     public MainViewModel()
     {
         View = CollectionViewSource.GetDefaultView(Rows);
-        View.Filter = o => o is DownloadRow r && Views.Matches(r.Record, SelectedView);
+        View.Filter = o => o is DownloadRow r && IsVisible(r);
         View.SortDescriptions.Add(new SortDescription(nameof(DownloadRow.Id), ListSortDirection.Descending));
     }
 
     public string SelectedView
     {
         get => _selectedView;
-        set { Set(ref _selectedView, value); View.Refresh(); IsEmpty = View.IsEmpty; }
+        set { Set(ref _selectedView, value); Refilter(); }
+    }
+
+    /// <summary>Private rows show (in "Private") only while this is true; the private lock drives it.</summary>
+    public bool PrivateUnlocked
+    {
+        get => _privateUnlocked;
+        set { Set(ref _privateUnlocked, value); Refilter(); }
+    }
+
+    public bool IsVisible(DownloadRow r) => Views.Visible(r.Record, SelectedView, PrivateUnlocked);
+
+    // A selection the view no longer shows is dropped, so the details pane never shows a hidden row.
+    private void Refilter()
+    {
+        View.Refresh();
+        IsEmpty = View.IsEmpty;
+        if (Selected != null && !IsVisible(Selected)) Selected = null;
     }
 
     public DownloadRow? Selected { get => _selected; set => Set(ref _selected, value); }
@@ -128,8 +146,8 @@ public sealed class MainViewModel : Bindable
             }
         }
         foreach (var gone in byId.Values) Rows.Remove(gone);
-        if (changedView) View.Refresh();
-        IsEmpty = View.IsEmpty;
+        if (changedView) Refilter();
+        else IsEmpty = View.IsEmpty;
 
         TotalSpeed = Units.Speed(totalSpeed);
         var active = list.Where(s => s.Record.Status == DownloadStatus.Downloading && s.Record.TotalBytes > 0).ToList();

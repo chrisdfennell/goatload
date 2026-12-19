@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Shell;
+using Goatload.Core.Private;
+using Goatload.Core.Setup;
 using Goatload.Core.Store;
 
 namespace Goatload.App;
@@ -39,8 +41,9 @@ public partial class MainWindow : Window
 
     private void RefreshLog()
     {
-        if (Model.Selected is not { } row) return;
-        var lines = _app.Manager.Notes(row.Id).Concat(_app.Aria2Output.TakeLast(6));
+        var row = Model.Selected;
+        var lines = row == null ? [] : Notices.LogLinesFor(row.Record, _app.Manager.Notes(row.Id), _app.Aria2Output,
+            _app.Manager.GidOf(row.Id), Model.PrivateUnlocked);
         var text = string.Join(Environment.NewLine, lines);
         if (LogBox.Text != text) LogBox.Text = text;
     }
@@ -86,11 +89,18 @@ public partial class MainWindow : Window
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (Model.Selected is not { } row) return;
-        if (File.Exists(row.Record.FullPath))
-            Process.Start("explorer.exe", $"/select,\"{row.Record.FullPath}\"");
-        else if (Directory.Exists(row.Record.Dir))
-            Process.Start("explorer.exe", $"\"{row.Record.Dir}\"");
+        if (Model.Selected is not { Record: var r }) return;
+        // A private file's folder opens plainly: explorer /select can land the file in Recent and jump lists.
+        if (!r.IsPrivate && File.Exists(r.FullPath))
+            Process.Start("explorer.exe", $"/select,\"{r.FullPath}\"");
+        else if (Directory.Exists(r.Dir))
+            Open(r.Dir);
+    }
+
+    private void Open(string path)
+    {
+        try { ShellOpen.Open(path); }
+        catch (Exception ex) { GoatDialog.Problem(this, "Couldn't open it", "Windows has no program for it, or it is in use.", ex.Message); }
     }
 
     private async Task OpenSelectedAsync()
@@ -103,7 +113,7 @@ public partial class MainWindow : Window
             catch (Exception ex) { GoatDialog.Problem(this, "Couldn't open the file list", "The download engine didn't answer. Try again in a moment.", ex.Message); }
         }
         else if (r is { Status: DownloadStatus.Finished } && File.Exists(r.FullPath))
-            Process.Start(new ProcessStartInfo(r.FullPath) { UseShellExecute = true });
+            Open(r.FullPath);
     }
 
     private async void List_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await OpenSelectedAsync();

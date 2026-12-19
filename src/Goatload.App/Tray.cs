@@ -1,5 +1,5 @@
 using System.Windows.Forms;
-using Goatload.Core.Files;
+using Goatload.Core.Private;
 
 namespace Goatload.App;
 
@@ -32,7 +32,7 @@ public sealed class Tray : IDisposable
 
     public void SetSpeed(long bytesPerSec)
     {
-        var text = "Goatload  ↓ " + Units.Speed(bytesPerSec);
+        var text = Notices.Tray(bytesPerSec);
         _icon.Text = text.Length > 127 ? text[..127] : text;
     }
 

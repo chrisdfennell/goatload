@@ -173,7 +173,9 @@ public partial class App : Application
         foreach (var s in list)
         {
             total += s.SpeedBps;
-            if (_toasts!.ShouldNotify(s.Record)) Tray.Notify("Download finished", s.Record.FileName);
+            if (!_toasts!.ShouldNotify(s.Record)) continue;
+            var (title, body) = Notices.Finished(s.Record);
+            Tray.Notify(title, body);
         }
         Tray.SetSpeed(total);
         _main?.Model.Update(list, total);
@@ -207,8 +209,9 @@ public partial class App : Application
             else if (result.AlreadyThere)
             {
                 ShowMain();
-                // shortcut: the row is only selected if the current sidebar view lists it.
-                _main!.Model.Selected = _main.Model.Rows.FirstOrDefault(r => r.Id == result.Record.Id);
+                // Only a row the current view shows: Rows also holds hidden (private) ones.
+                var row = _main!.Model.Rows.FirstOrDefault(r => r.Id == result.Record.Id);
+                if (row != null && _main.Model.IsVisible(row)) _main.Model.Selected = row;
             }
             else if (kind == ArgKind.Magnet) ShowMain();
         }

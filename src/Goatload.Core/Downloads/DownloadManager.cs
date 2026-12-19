@@ -135,6 +135,14 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         return await ReAddAsync(r, pause: false);
     });
 
+    /// <summary>The record's current aria2 gid, if aria2 has it (for the details log).</summary>
+    public string? GidOf(long id)
+    {
+        // shortcut: unlocked read from the UI thread; a clash with a write elsewhere just skips one log refresh.
+        try { return _gidById.TryGetValue(id, out var gid) ? gid : null; }
+        catch (InvalidOperationException) { return null; }
+    }
+
     public IReadOnlyList<string> Notes(long id)
     {
         lock (_notes) return _notes.TryGetValue(id, out var l) ? [.. l] : [];
