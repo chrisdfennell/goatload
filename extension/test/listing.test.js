@@ -7,8 +7,8 @@ const store = fileURLToPath(new URL("../../store/", import.meta.url));
 const files = readdirSync(store).filter((f) => f.endsWith(".md"));
 const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
 
-test("store text has both files", () => {
-  assert.deepEqual(files.sort(), ["chrome-listing.md", "edge-listing.md", "privacy.md"]);
+test("store text has every file", () => {
+  assert.deepEqual(files.sort(), ["chrome-listing.md", "edge-listing.md", "firefox-listing.md", "privacy.md"]);
 });
 
 test("store text names no site or domain", () => {

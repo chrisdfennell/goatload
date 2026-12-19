@@ -1,4 +1,4 @@
-# Firefox (addons.mozilla.org) listing
+# Firefox Add-ons (AMO) listing
 
 Fields for the AMO Developer Hub. Nothing here is submitted automatically. Full walkthrough: `docs/stores-firefox.md`.
 
