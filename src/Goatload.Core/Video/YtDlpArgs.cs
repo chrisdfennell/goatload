@@ -14,12 +14,18 @@ public static class YtDlpArgs
             "-f", "bv*+ba/b", "-S", sort,
             // Join and remux only; never re-encode.
             "--merge-output-format", "mp4", "--remux-video", "mp4", "--concurrent-fragments", "8",
+            // A run killed mid-fixup leaves a finished-looking file; force makes the next run fix it again.
+            "--fixup", "force",
         };
         Identity(a, s.Referer, s.UserAgent, s.CookieFile);
         if (s.FfmpegDir != null) a.AddRange(["--ffmpeg-location", s.FfmpegDir]);
-        a.AddRange(["-o", Path.Combine(s.Dir, s.OutputStem + ".%(ext)s"), "--", s.Target.AbsoluteUri]);
+        // Parts live in the work folder; the final name appears in Dir only after every post-processor ran.
+        a.AddRange(["-P", "home:" + s.Dir, "-P", "temp:" + WorkDir(s.Dir, s.OutputStem),
+            "-o", s.OutputStem.Replace("%", "%%") + ".%(ext)s", "--", s.Target.AbsoluteUri]);
         return a;
     }
+
+    public static string WorkDir(string dir, string stem) => Path.Combine(dir, ".goatload", stem);
 
     public static IReadOnlyList<string> Probe(Uri target, Uri? referer, string? userAgent, string? cookieFile)
     {

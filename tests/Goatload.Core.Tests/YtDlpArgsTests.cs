@@ -16,8 +16,8 @@ public sealed class YtDlpArgsTests
             "--newline", "--no-colors", "--no-playlist", "--no-mtime",
             "--progress-template", "download:GL|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(info.format_id)s",
             "-f", "bv*+ba/b", "-S", "res,vcodec:h264,acodec:aac",
-            "--merge-output-format", "mp4", "--remux-video", "mp4", "--concurrent-fragments", "8",
-            "-o", @"C:\dl\clip.%(ext)s", "--", "https://media.test/watch/1",
+            "--merge-output-format", "mp4", "--remux-video", "mp4", "--concurrent-fragments", "8", "--fixup", "force",
+            "-P", @"home:C:\dl", "-P", @"temp:C:\dl\.goatload\clip", "-o", "clip.%(ext)s", "--", "https://media.test/watch/1",
         }, a);
     }
 
@@ -54,9 +54,21 @@ public sealed class YtDlpArgsTests
     public void Build_IdentityArgsBeforeOutput()
     {
         var a = YtDlpArgs.Build(Spec(ua: "UA/1", cookies: @"C:\t\c.txt", referer: new Uri("https://page.test/p"), ffmpeg: @"C:\ff")).ToList();
-        var o = a.IndexOf("-o");
+        var o = a.IndexOf("-P");
         Assert.Equal(new[] { "--user-agent", "UA/1", "--cookies", @"C:\t\c.txt", "--referer", "https://page.test/p", "--ffmpeg-location", @"C:\ff" }, a.Skip(o - 8).Take(8));
     }
+
+    [Fact]
+    public void Build_EscapesPercentInStem()
+    {
+        var a = YtDlpArgs.Build(Spec() with { OutputStem = "100% real" }).ToList();
+        Assert.Equal("100%% real.%(ext)s", a[a.IndexOf("-o") + 1]);
+        Assert.Equal(@"temp:C:\dl\.goatload\100% real", a[a.IndexOf("-o") - 1]);
+    }
+
+    [Fact]
+    public void WorkDir_IsUnderDotGoatload() =>
+        Assert.Equal(@"C:\dl\.goatload\clip", YtDlpArgs.WorkDir(@"C:\dl", "clip"));
 
     [Fact]
     public void Probe_HasJsonAndIdentity()

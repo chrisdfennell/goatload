@@ -90,6 +90,11 @@ public sealed class TestServer : IAsyncDisposable
             ctx.Response.Headers.ContentDisposition = "attachment; filename=\"report final.pdf\"";
             await ctx.Response.WriteAsync("%PDF-1.4 tiny");
         }
+        else if (path == "/blank")
+        {
+            ctx.Response.ContentType = "text/html";
+            await ctx.Response.WriteAsync("<html><body>nothing</body></html>");
+        }
         else if (path == "/plain")
         {
             ctx.Response.ContentType = "text/plain";
@@ -103,7 +108,7 @@ public sealed class TestServer : IAsyncDisposable
                 ctx.Response.StatusCode = 404;
                 return;
             }
-            await ServeAsync(ctx, await File.ReadAllBytesAsync(file), ranges: true, () => 0);
+            await ServeAsync(ctx, await File.ReadAllBytesAsync(file), ranges: true, () => KbpsOverride ?? 0, TypeOf(file));
         }
         else
         {
@@ -111,11 +116,20 @@ public sealed class TestServer : IAsyncDisposable
         }
     }
 
-    private static async Task ServeAsync(HttpContext ctx, byte[] data, bool ranges, Func<int> kbpsNow)
+    private static string TypeOf(string file) => Path.GetExtension(file).ToLowerInvariant() switch
+    {
+        ".m3u8" => "application/vnd.apple.mpegurl",
+        ".ts" => "video/mp2t",
+        ".mp4" => "video/mp4",
+        ".html" => "text/html",
+        _ => "application/octet-stream",
+    };
+
+    private static async Task ServeAsync(HttpContext ctx, byte[] data, bool ranges, Func<int> kbpsNow, string contentType = "application/octet-stream")
     {
         long start = 0, end = data.Length - 1;
         var res = ctx.Response;
-        res.ContentType = "application/octet-stream";
+        res.ContentType = contentType;
         if (ranges)
         {
             res.Headers.AcceptRanges = "bytes";
