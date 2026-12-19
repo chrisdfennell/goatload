@@ -1,6 +1,8 @@
 import { createCatcher, buildCatchMessage } from "./lib/catch.js";
 import { createBypass } from "./lib/bypass.js";
 import { DEFAULT_RULES } from "./lib/rules.js";
+import { classify, sizeFrom } from "./lib/sniff.js";
+import { createTabStore } from "./lib/tabstore.js";
 
 const HOST = "com.goatload.host";
 const MENU_ID = "goatload-download";
@@ -37,8 +39,33 @@ const deps = {
 
 chrome.downloads.onCreated.addListener(createCatcher(deps));
 
+// --- Video: streams seen per tab ---
+const streams = createTabStore();
+
+async function noteStream(tabId, stream) {
+  const count = await streams.add(tabId, stream);
+  chrome.action.setBadgeText({ tabId, text: String(count) }).catch(() => {});
+  chrome.action.setBadgeBackgroundColor({ tabId, color: "#9B3328" }).catch(() => {});
+}
+
+chrome.webRequest.onHeadersReceived.addListener((d) => {
+  if (d.tabId < 0) return;
+  // A new page in the tab: forget the old page's streams first (the page itself may be a stream).
+  const ready = d.type === "main_frame" ? streams.clear(d.tabId) : Promise.resolve();
+  const type = (d.responseHeaders || []).find((h) => h.name.toLowerCase() === "content-type")?.value;
+  const kind = classify(d.url, type);
+  ready.then(() => kind && noteStream(d.tabId, { url: d.url, kind, size: kind === "file" ? sizeFrom(d.responseHeaders) : null }));
+}, { urls: ["<all_urls>"] }, ["responseHeaders"]);
+
+chrome.tabs.onRemoved.addListener((tabId) => streams.clear(tabId));
+
 chrome.runtime.onMessage.addListener((msg, sender) => {
-  if (sender.id === chrome.runtime.id && msg?.type === "bypass" && typeof msg.url === "string") bypass.add(msg.url);
+  if (sender.id !== chrome.runtime.id) return;
+  if (msg?.type === "bypass" && typeof msg.url === "string") bypass.add(msg.url);
+  if (msg?.type === "sawVideo" && typeof msg.url === "string" && sender.tab?.id >= 0) {
+    // A <video src> that is itself a playlist counts as that kind; anything else is a direct file.
+    noteStream(sender.tab.id, { url: msg.url, kind: classify(msg.url, "") ?? "file", size: null });
+  }
 });
 
 async function hello() {
