@@ -78,9 +78,10 @@ public sealed class DownloadStore : IDisposable
         Query("WHERE status IN ('Queued','Downloading','Paused','Joining','GettingInfo','PickingFiles','Seeding') ORDER BY created_at, id");
 
     // Private rows can only be matched once unsealed, so they all come back and the match is made here.
-    public DownloadRecord? FindResumable(string url) =>
+    /// <param name="privateOnly">A private catch: public rows never match.</param>
+    public DownloadRecord? FindResumable(string url, bool privateOnly = false) =>
         Query("WHERE status IN ('Paused','Expired','Failed') AND done_bytes > 0 AND (url = $p OR final_url = $p OR sealed IS NOT NULL) ORDER BY created_at DESC, id DESC", url)
-            .FirstOrDefault(r => r.Url == url || r.FinalUrl == url);
+            .FirstOrDefault(r => (r.Url == url || r.FinalUrl == url) && (r.IsPrivate || !privateOnly));
 
     public DownloadRecord? FindByInfoHash(string hash) =>
         Query("WHERE info_hash = $p COLLATE NOCASE OR sealed IS NOT NULL ORDER BY id", hash)

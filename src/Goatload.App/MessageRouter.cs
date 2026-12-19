@@ -49,7 +49,9 @@ public sealed class MessageRouter(App app)
         var settings = app.Settings;
         var headers = Headers(req!);
 
-        var resumed = await app.Manager.ResumeFromCatchAsync(req!.Url.OriginalString, req.FinalUrl?.OriginalString, headers);
+        // Decided first: "Download privately" must never resume (and so publish) a public row of the same link.
+        var isPrivate = PrivateRules.DefaultPrivate(req!.Private, Sites, req.Url, req.FinalUrl, req.Referrer);
+        var resumed = await app.Manager.ResumeFromCatchAsync(req.Url.OriginalString, req.FinalUrl?.OriginalString, headers, isPrivate);
         if (resumed != null)
         {
             // A public catch can resume a private partial download: the toast must not name it.
@@ -58,7 +60,6 @@ public sealed class MessageRouter(App app)
             return Messages.Reply(true, true, settings);
         }
 
-        var isPrivate = PrivateRules.DefaultPrivate(req.Private, Sites, req.Url, req.FinalUrl, req.Referrer);
         if (settings.ShowCatchBox)
         {
             // Answer at once so the browser cancels its copy; the box opens on the UI thread.

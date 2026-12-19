@@ -130,11 +130,11 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
 
     /// <summary>
     /// A new catch of a URL we already have a partial file for: take the fresh cookies and continue the same file.
-    /// Returns null when nothing matches.
+    /// Returns null when nothing matches. A private catch (<paramref name="isPrivate"/>) only ever matches a private row.
     /// </summary>
-    public Task<DownloadRecord?> ResumeFromCatchAsync(string url, string? finalUrl, RequestHeaders headers) => Locked<DownloadRecord?>(async () =>
+    public Task<DownloadRecord?> ResumeFromCatchAsync(string url, string? finalUrl, RequestHeaders headers, bool isPrivate = false) => Locked<DownloadRecord?>(async () =>
     {
-        var r = store.FindResumable(url) ?? (finalUrl != null ? store.FindResumable(finalUrl) : null);
+        var r = store.FindResumable(url, isPrivate) ?? (finalUrl != null ? store.FindResumable(finalUrl, isPrivate) : null);
         if (r == null) return null;
         if (_gidById.Remove(r.Id, out var gid))
         {
