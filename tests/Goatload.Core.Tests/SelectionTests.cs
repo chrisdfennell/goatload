@@ -17,6 +17,7 @@ public sealed class SelectionTests
     [InlineData(DownloadStatus.Seeding, false)]
     [InlineData(DownloadStatus.Finished, false)]
     [InlineData(DownloadStatus.PickingFiles, false)]
+    [InlineData(DownloadStatus.GettingInfo, true)] // a magnet's metadata fetch stays GettingInfo when paused
     public void Resume_is_for_stopped_unfinished_rows(DownloadStatus s, bool can) => Assert.Equal(can, Selection.CanResume(R(s)));
 
     [Theory]
@@ -24,6 +25,7 @@ public sealed class SelectionTests
     [InlineData(DownloadStatus.Downloading, true)]
     [InlineData(DownloadStatus.Joining, true)]
     [InlineData(DownloadStatus.Seeding, true)]
+    [InlineData(DownloadStatus.GettingInfo, true)]
     [InlineData(DownloadStatus.Paused, false)]
     [InlineData(DownloadStatus.Finished, false)]
     [InlineData(DownloadStatus.Failed, false)]

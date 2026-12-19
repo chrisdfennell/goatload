@@ -12,11 +12,13 @@ public static class Selection
     /// <summary>Names listed in the remove question before "and N more".</summary>
     public const int NamesShown = 6;
 
-    public static bool CanResume(DownloadRecord r) => r.Status is DownloadStatus.Paused or DownloadStatus.Failed or DownloadStatus.Expired;
+    // A magnet fetching its metadata stays GettingInfo whether its aria2 job is paused or not, so it takes both.
+    public static bool CanResume(DownloadRecord r) =>
+        r.Status is DownloadStatus.Paused or DownloadStatus.Failed or DownloadStatus.Expired or DownloadStatus.GettingInfo;
 
-    /// <summary>The ones <see cref="Downloads.DownloadManager.PauseAsync"/> turns into Paused.</summary>
+    /// <summary>The ones <see cref="Downloads.DownloadManager.PauseAsync"/> turns into Paused, and a magnet fetching its metadata.</summary>
     public static bool CanPause(DownloadRecord r) =>
-        r.Status is DownloadStatus.Queued or DownloadStatus.Downloading or DownloadStatus.Joining or DownloadStatus.Seeding;
+        r.Status is DownloadStatus.Queued or DownloadStatus.Downloading or DownloadStatus.Joining or DownloadStatus.Seeding or DownloadStatus.GettingInfo;
 
     /// <summary>The ones <see cref="Downloads.DownloadManager.MarkPrivateAsync"/> takes.</summary>
     public static bool CanMarkPrivate(DownloadRecord r) => !r.IsPrivate

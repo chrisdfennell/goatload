@@ -218,7 +218,8 @@ Sketch:
   the same thing, so Ctrl+click, Shift+click, Ctrl+A, Space (ticks the focused row) and Esc (clears)
   work too. The toolbar, the right-click menu (Resume, Pause, Open folder, Mark private, Delete) and
   the Delete key act on every selected row: an action is on when at least one selected row can take
-  it and skips the rest (Resume skips finished ones, Pause stopped ones). Delete asks once ("Remove
+  it and skips the rest (Resume skips finished ones, Pause stopped ones; a magnet still fetching its
+  metadata takes both). Delete asks once ("Remove
   5 downloads?") with the same keep-or-delete-the-files choice, naming no private download. Open
   folder opens each folder once. Opening the file itself (Enter, double-click) is for one row.
   The details pane shows the row when exactly one is selected, else "5 selected · 1.2 GB". The
