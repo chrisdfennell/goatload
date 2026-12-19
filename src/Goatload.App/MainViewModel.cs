@@ -58,13 +58,14 @@ public sealed class DownloadRow : Bindable
         {
             DownloadStatus.Finished => "Finished",
             DownloadStatus.Failed or DownloadStatus.Expired => "Failed",
-            DownloadStatus.Downloading => "Running",
+            DownloadStatus.Downloading or DownloadStatus.Joining => "Running",
             _ => "Paused",
         };
         Status = r.Status switch
         {
             DownloadStatus.Queued => "Waiting",
             DownloadStatus.Downloading => "Downloading",
+            DownloadStatus.Joining => "Joining into .mp4",
             DownloadStatus.Paused => "Paused",
             DownloadStatus.Finished => "Done",
             DownloadStatus.Expired => r.Error ?? "Link expired",

@@ -1,11 +1,12 @@
 using Goatload.Core.Files;
+using Goatload.Core.Video;
 
 namespace Goatload.Core.Store;
 
 public enum DownloadKind { File, Video, Torrent }
 
 // Later milestones append values; stored as text so order never matters on disk.
-public enum DownloadStatus { Queued, Downloading, Paused, Finished, Failed, Expired }
+public enum DownloadStatus { Queued, Downloading, Paused, Finished, Failed, Expired, Joining }
 
 public sealed record RequestHeaders(string? Cookie, string? Referer, string? UserAgent, IReadOnlyList<BrowserCookie>? CookieList = null);
 
@@ -30,6 +31,10 @@ public sealed record DownloadRecord
     public DateTimeOffset? FinishedAt { get; init; }
     public string? Error { get; init; }
     public RequestHeaders? Headers { get; init; }
+    /// <summary>Video jobs: what the extension sniffed on the page, the fallback when yt-dlp doesn't know the site.</summary>
+    public IReadOnlyList<SniffedStream>? Streams { get; init; }
+    /// <summary>Video jobs: the height Chris picked; null = best available.</summary>
+    public int? QualityHeight { get; init; }
 
     public string FullPath => Path.Combine(Dir, FileName);
 }

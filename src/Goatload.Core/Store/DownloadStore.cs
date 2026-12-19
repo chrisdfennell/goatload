@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Goatload.Core.Files;
+using Goatload.Core.Video;
 using Microsoft.Data.Sqlite;
 
 namespace Goatload.Core.Store;
@@ -9,7 +10,7 @@ namespace Goatload.Core.Store;
 public sealed class DownloadStore : IDisposable
 {
     private const string HeadersPurpose = "Goatload.headers";
-    private const string Columns = "id, kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers";
+    private const string Columns = "id, kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height";
 
     private readonly SqliteConnection _c;
     private readonly Lock _lock = new();
@@ -29,8 +30,8 @@ public sealed class DownloadStore : IDisposable
         {
             using var cmd = _c.CreateCommand();
             cmd.CommandText = """
-                INSERT INTO downloads (kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers)
-                VALUES ($kind, $url, $final_url, $page_url, $file_name, $dir, $category, $status, $total_bytes, $done_bytes, $is_private, $created_at, $finished_at, $error, $headers);
+                INSERT INTO downloads (kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height)
+                VALUES ($kind, $url, $final_url, $page_url, $file_name, $dir, $category, $status, $total_bytes, $done_bytes, $is_private, $created_at, $finished_at, $error, $headers, $streams_json, $quality_height);
                 SELECT last_insert_rowid();
                 """;
             Bind(cmd, r);
@@ -46,7 +47,8 @@ public sealed class DownloadStore : IDisposable
             cmd.CommandText = """
                 UPDATE downloads SET kind=$kind, url=$url, final_url=$final_url, page_url=$page_url, file_name=$file_name, dir=$dir,
                     category=$category, status=$status, total_bytes=$total_bytes, done_bytes=$done_bytes, is_private=$is_private,
-                    created_at=$created_at, finished_at=$finished_at, error=$error, headers=$headers
+                    created_at=$created_at, finished_at=$finished_at, error=$error, headers=$headers,
+                    streams_json=$streams_json, quality_height=$quality_height
                 WHERE id=$id
                 """;
             Bind(cmd, r);
@@ -60,7 +62,7 @@ public sealed class DownloadStore : IDisposable
     public IReadOnlyList<DownloadRecord> ListAll() => Query("ORDER BY created_at, id");
 
     public IReadOnlyList<DownloadRecord> ListUnfinished() =>
-        Query("WHERE status IN ('Queued','Downloading','Paused') ORDER BY created_at, id");
+        Query("WHERE status IN ('Queued','Downloading','Paused','Joining') ORDER BY created_at, id");
 
     public DownloadRecord? FindResumable(string url) =>
         Query("WHERE status IN ('Paused','Expired','Failed') AND done_bytes > 0 AND (url = $p OR final_url = $p) ORDER BY created_at DESC, id DESC LIMIT 1", url)
@@ -112,6 +114,8 @@ public sealed class DownloadStore : IDisposable
         cmd.Parameters.AddWithValue("$finished_at", N(r.FinishedAt?.ToString("O", CultureInfo.InvariantCulture)));
         cmd.Parameters.AddWithValue("$error", N(r.Error));
         cmd.Parameters.Add("$headers", SqliteType.Blob).Value = N(headers);
+        cmd.Parameters.AddWithValue("$streams_json", N(r.Streams == null ? null : JsonSerializer.Serialize(r.Streams)));
+        cmd.Parameters.AddWithValue("$quality_height", N(r.QualityHeight));
     }
 
     private static DownloadRecord Read(SqliteDataReader rd)
@@ -141,6 +145,8 @@ public sealed class DownloadStore : IDisposable
             FinishedAt = S(13) is { } f ? DateTimeOffset.Parse(f, CultureInfo.InvariantCulture) : null,
             Error = S(14),
             Headers = headers,
+            Streams = S(16) is { } sj ? JsonSerializer.Deserialize<List<SniffedStream>>(sj) : null,
+            QualityHeight = rd.IsDBNull(17) ? null : rd.GetInt32(17),
         };
     }
 }

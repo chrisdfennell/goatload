@@ -6,6 +6,7 @@ using Goatload.Core.Aria2;
 using Goatload.Core.Downloads;
 using Goatload.Core.Ipc;
 using Goatload.Core.Store;
+using Goatload.Core.Video;
 
 namespace Goatload.App;
 
@@ -50,7 +51,7 @@ public partial class App : Application
             _aria = await Aria2Process.StartAsync(aria2c,
                 new Aria2Config(port, secret, Environment.ProcessId, Settings.Connections, Settings.MaxConcurrent, Settings.SpeedLimitKBps));
             _store = new DownloadStore(Path.Combine(AppPaths.Data, "goatload.db"));
-            Manager = new DownloadManager(_store, _aria.Client, () => Settings, TimeProvider.System);
+            Manager = new DownloadManager(_store, _aria.Client, () => Settings, TimeProvider.System, NewVideoRunner());
             Manager.Changed += list => Dispatcher.InvokeAsync(() => OnChanged(list));
             foreach (var r in _store.ListAll()) _lastStatus[r.Id] = r.Status;
 
@@ -71,6 +72,18 @@ public partial class App : Application
             await ShutdownEnginesAsync();
             Shutdown(1);
         }
+    }
+
+    /// <summary>A missing yt-dlp is not a startup error: video jobs fail with "yt-dlp not found", files keep working.</summary>
+    private static VideoJobRunner NewVideoRunner()
+    {
+        var tmp = Path.Combine(AppPaths.Data, "tmp");
+        // Cookie files for yt-dlp live here only while it runs; anything left is from a crash.
+        try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        Directory.CreateDirectory(tmp);
+        var ytDlp = ToolPaths.Find("yt-dlp.exe") ?? Path.Combine(AppContext.BaseDirectory, "tools", "yt-dlp", "yt-dlp.exe");
+        var ffmpeg = ToolPaths.Find("ffmpeg.exe");
+        return new VideoJobRunner(ytDlp, ffmpeg == null ? null : Path.GetDirectoryName(ffmpeg), tmp);
     }
 
     private async Task PollAsync()
@@ -119,7 +132,7 @@ public partial class App : Application
 
     public async Task PauseAllAsync()
     {
-        foreach (var s in Manager.Current.Where(s => s.Record.Status is DownloadStatus.Queued or DownloadStatus.Downloading))
+        foreach (var s in Manager.Current.Where(s => s.Record.Status is DownloadStatus.Queued or DownloadStatus.Downloading or DownloadStatus.Joining))
             await Manager.PauseAsync(s.Record.Id);
     }
 
@@ -159,6 +172,8 @@ public partial class App : Application
     private async Task ShutdownEnginesAsync()
     {
         if (_pipe != null) await _pipe.DisposeAsync();
+        // yt-dlp keeps its .part files; unfinished video jobs start again next time.
+        if (Manager != null) await Manager.StopVideosAsync();
         // Graceful aria2 shutdown writes the .aria2 control files, so everything resumes next time.
         if (_aria != null) await _aria.DisposeAsync();
         _store?.Dispose();

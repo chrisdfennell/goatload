@@ -1,6 +1,7 @@
 using Goatload.Core.Aria2;
 using Goatload.Core.Files;
 using Goatload.Core.Store;
+using Goatload.Core.Video;
 
 namespace Goatload.Core.Downloads;
 
@@ -11,14 +12,22 @@ public sealed record NewDownload(
 public sealed record DownloadSnapshot(DownloadRecord Record, long SpeedBps, int Connections, string? Bitfield, int NumPieces);
 
 /// <summary>
-/// Owns the link between store records and aria2 jobs. GIDs live only in memory: after a restart
-/// <see cref="RestoreAsync"/> re-adds every unfinished record from the store.
+/// Owns the link between store records and aria2 jobs (files) and yt-dlp runs (videos). GIDs and runs live only
+/// in memory: after a restart <see cref="RestoreAsync"/> re-adds every unfinished record from the store.
 /// </summary>
-// settings is part of the planned constructor (later milestones read it); M1's engine options are global in aria2.
-#pragma warning disable CS9113
-public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Settings> settings, TimeProvider time)
-#pragma warning restore CS9113
+public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Settings> settings, TimeProvider time, VideoJobRunner? video = null)
 {
+    /// <summary>One running yt-dlp job; progress fields are written by its output readers, read by the poll.</summary>
+    private sealed class VideoJob
+    {
+        public readonly CancellationTokenSource Cts = new();
+        public Task<VideoResult> Run = null!;
+        public long Done, Speed;
+        public long? Total;
+        public volatile bool Joining;
+    }
+
+    private readonly Dictionary<long, VideoJob> _videos = [];
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<long, string> _gidById = [];
     private readonly Dictionary<string, long> _idByGid = [];
@@ -40,6 +49,12 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     {
         foreach (var r in store.ListUnfinished())
         {
+            if (r.Kind == DownloadKind.Video)
+            {
+                // yt-dlp continues its .part files; a job cut off mid-join simply joins again.
+                if (r.Status != DownloadStatus.Paused && !_videos.ContainsKey(r.Id)) store.Update(r with { Status = DownloadStatus.Queued });
+                continue;
+            }
             if (_gidById.ContainsKey(r.Id)) continue;
             try { await ReAddAsync(r, pause: r.Status == DownloadStatus.Paused); }
             catch (Aria2Exception e)
@@ -48,6 +63,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
                 store.Update(r with { Status = DownloadStatus.Failed, Error = "Couldn't restart: " + e.Message });
             }
         }
+        PumpVideos();
     });
 
     /// <summary>
@@ -88,11 +104,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     public Task<DownloadRecord> AddAsync(NewDownload d, bool start) => Locked(async () =>
     {
         Directory.CreateDirectory(d.Dir);
-        // Names of downloads that haven't written their file yet are taken too, so two quick adds never collide.
-        var reserved = store.ListAll()
-            .Where(r => r.Status != DownloadStatus.Finished)
-            .Select(r => r.FullPath)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var reserved = Reserved();
         var rec = new DownloadRecord
         {
             Kind = DownloadKind.File,
@@ -112,15 +124,185 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         return rec;
     });
 
+    /// <summary>Catch box default: the page title, else the page URL's last part, else "video"; always .mp4.</summary>
+    public static string DefaultVideoName(VideoRequest r)
+    {
+        var stem = string.IsNullOrWhiteSpace(r.Title) ? null : FileNames.Sanitize(r.Title);
+        if (stem is { Length: > 150 })
+        {
+            var cut = char.IsLowSurrogate(stem[150]) ? 149 : 150; // don't split a surrogate pair
+            stem = stem[..cut].TrimEnd(' ', '.');
+        }
+        if (string.IsNullOrEmpty(stem))
+        {
+            var fromUrl = FileNames.FromUrl(r.PageUrl);
+            stem = fromUrl == "download" ? "video" : Path.GetFileNameWithoutExtension(fromUrl);
+        }
+        return (string.IsNullOrEmpty(stem) ? "video" : stem) + ".mp4";
+    }
+
+    public Task<DownloadRecord> AddVideoAsync(VideoRequest r, string fileName, string dir, int? height, bool start, bool isPrivate = false) => Locked(() =>
+    {
+        Directory.CreateDirectory(dir);
+        var name = FileNames.Sanitize(fileName);
+        if (!name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) name += ".mp4";
+        var rec = new DownloadRecord
+        {
+            Kind = DownloadKind.Video,
+            Url = r.PageUrl.AbsoluteUri,
+            PageUrl = r.PageUrl.AbsoluteUri,
+            FileName = FileNames.Unique(dir, name, Reserved()),
+            Dir = dir,
+            Category = Category.Video,
+            Status = start ? DownloadStatus.Queued : DownloadStatus.Paused,
+            IsPrivate = isPrivate,
+            CreatedAt = time.GetUtcNow(),
+            Headers = new RequestHeaders(null, null, r.UserAgent, r.Cookies),
+            Streams = r.Streams,
+            QualityHeight = height,
+        };
+        rec = rec with { Id = store.Insert(rec) };
+        PumpVideos();
+        return Task.FromResult(store.Get(rec.Id)!);
+    });
+
+    /// <summary>App exit: stop every yt-dlp run; the records stay unfinished and restart next time.</summary>
+    public Task StopVideosAsync() => Locked(async () =>
+    {
+        foreach (var id in _videos.Keys.ToList()) await StopVideoAsync(id);
+    });
+
+    // Names of downloads that haven't written their file yet are taken too, so two quick adds never collide.
+    private HashSet<string> Reserved(long exceptId = 0) => store.ListAll()
+        .Where(r => r.Status != DownloadStatus.Finished && r.Id != exceptId)
+        .Select(r => r.FullPath)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Starts queued video jobs, oldest first, up to MaxConcurrent at once. Inside the gate.</summary>
+    private void PumpVideos()
+    {
+        foreach (var r in store.ListUnfinished().Where(r => r.Kind == DownloadKind.Video && r.Status == DownloadStatus.Queued))
+        {
+            if (_videos.Count >= Math.Max(1, settings().MaxConcurrent)) return;
+            if (_videos.ContainsKey(r.Id)) continue;
+            if (video == null || r.PageUrl == null)
+            {
+                store.Update(r with { Status = DownloadStatus.Failed, Error = VideoJobRunner.NotFound });
+                continue;
+            }
+            var job = new VideoJob();
+            _videos[r.Id] = job;
+            store.Update(r with { Status = DownloadStatus.Downloading, Error = null });
+            var req = new VideoRequest(new Uri(r.PageUrl), null, r.Streams ?? [], r.Headers?.CookieList ?? [], r.Headers?.UserAgent);
+            var id = r.Id;
+            job.Run = Task.Run(() => video.RunAsync(req, r.Dir, Path.GetFileNameWithoutExtension(r.FileName), r.QualityHeight,
+                t => OnVideoProgress(id, job, t), job.Cts.Token));
+            _ = job.Run.ContinueWith(t => Locked(() => OnVideoEndedAsync(id, job, t)), TaskScheduler.Default);
+        }
+    }
+
+    private void OnVideoProgress(long id, VideoJob job, VideoProgressTracker t)
+    {
+        job.Done = t.DoneBytes;
+        job.Total = t.TotalBytes;
+        job.Speed = t.SpeedBps;
+        if (!t.Joining || job.Joining) return;
+        job.Joining = true;
+        // Shown at once, not at the next poll: the join step is short and the UI should name it.
+        if (!job.Cts.IsCancellationRequested && store.Get(id) is { Status: DownloadStatus.Downloading } r)
+            store.Update(r with { Status = DownloadStatus.Joining });
+    }
+
+    private async Task OnVideoEndedAsync(long id, VideoJob job, Task<VideoResult> run)
+    {
+        // Pause and Delete take the job out themselves (and apply its result); then the record is theirs.
+        if (!_videos.TryGetValue(id, out var current) || current != job) return;
+        _videos.Remove(id);
+        job.Cts.Dispose();
+        await ApplyVideoResultAsync(id, run);
+        PumpVideos();
+    }
+
+    private async Task ApplyVideoResultAsync(long id, Task<VideoResult> run)
+    {
+        var r = store.Get(id);
+        if (r != null)
+        {
+            var result = run.IsFaulted ? new VideoResult.Failed(run.Exception!.GetBaseException().Message) : run.Result;
+            switch (result)
+            {
+                case VideoResult.Done d:
+                    var size = new FileInfo(d.Path).Length;
+                    store.Update(r with
+                    {
+                        Status = DownloadStatus.Finished, FileName = Path.GetFileName(d.Path), DoneBytes = size, TotalBytes = size,
+                        FinishedAt = time.GetUtcNow(), Error = null, Headers = null,
+                    });
+                    break;
+                case VideoResult.Failed f:
+                    store.Update(r with { Status = DownloadStatus.Failed, Error = f.Message });
+                    break;
+                case VideoResult.FallbackToFile ff:
+                    await FallbackToFileAsync(r, ff);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>yt-dlp didn't know the site and the page only had a direct media file: an ordinary aria2 job.</summary>
+    private async Task FallbackToFileAsync(DownloadRecord r, VideoResult.FallbackToFile ff)
+    {
+        var ext = Path.GetExtension(ff.Url.AbsolutePath);
+        if (ext.Length is < 2 or > 6) ext = ".mp4";
+        var name = FileNames.Unique(r.Dir, FileNames.Sanitize(Path.GetFileNameWithoutExtension(r.FileName) + ext), Reserved(r.Id));
+        var f = r with
+        {
+            Kind = DownloadKind.File, Url = ff.Url.AbsoluteUri, FinalUrl = null, FileName = name, Status = DownloadStatus.Queued, Error = null,
+            Headers = new RequestHeaders(CookieHeader(r.Headers?.CookieList, ff.Url), ff.Referer.AbsoluteUri, r.Headers?.UserAgent),
+        };
+        store.Update(f);
+        try { await SendToAria2Async(f, pause: false); }
+        catch (Aria2Exception e) { store.Update(f with { Status = DownloadStatus.Failed, Error = e.Message }); }
+    }
+
+    /// <summary>The browser cookies that would go to <paramref name="url"/>'s host, as a Cookie header (never to other hosts).</summary>
+    public static string? CookieHeader(IReadOnlyList<BrowserCookie>? cookies, Uri url)
+    {
+        if (cookies == null) return null;
+        var host = url.IdnHost;
+        var picked = cookies.Where(c =>
+        {
+            var d = c.Domain.TrimStart('.');
+            var hostMatch = c.HostOnly
+                ? string.Equals(host, d, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(host, d, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + d, StringComparison.OrdinalIgnoreCase);
+            return hostMatch && (!c.Secure || url.Scheme == Uri.UriSchemeHttps) && url.AbsolutePath.StartsWith(c.Path, StringComparison.Ordinal);
+        }).Select(c => c.Name + "=" + c.Value).ToList();
+        return picked.Count == 0 ? null : string.Join("; ", picked);
+    }
+
+    /// <summary>Kills a running yt-dlp job and waits until the process is gone. Inside the gate.</summary>
+    private async Task StopVideoAsync(long id)
+    {
+        if (!_videos.Remove(id, out var job)) return;
+        job.Cts.Cancel();
+        try { await job.Run; } catch (Exception) { } // a faulted run is stopped too
+        job.Cts.Dispose();
+        // It may have finished just before the kill: a Done must not be lost (its end handler now skips it).
+        if (!job.Run.IsCompletedSuccessfully || job.Run.Result is not VideoResult.Canceled) await ApplyVideoResultAsync(id, job.Run);
+    }
+
     public Task PauseAsync(long id) => Locked(async () =>
     {
+        await StopVideoAsync(id);
         if (_gidById.TryGetValue(id, out var gid))
         {
             try { await aria2.PauseAsync(gid); }
             catch (Aria2Exception) { } // already stopped or paused
         }
-        if (store.Get(id) is { Status: DownloadStatus.Queued or DownloadStatus.Downloading } r)
+        if (store.Get(id) is { Status: DownloadStatus.Queued or DownloadStatus.Downloading or DownloadStatus.Joining } r)
             store.Update(r with { Status = DownloadStatus.Paused });
+        PumpVideos();
     });
 
     public Task ResumeAsync(long id) => Locked(async () =>
@@ -128,7 +310,13 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         var r = store.Get(id);
         if (r == null || r.Status == DownloadStatus.Finished) return;
         r = r with { Status = DownloadStatus.Queued, Error = null };
-        if (_gidById.TryGetValue(id, out var gid))
+        if (r.Kind == DownloadKind.Video)
+        {
+            if (_videos.ContainsKey(id)) return;
+            store.Update(r);
+            PumpVideos();
+        }
+        else if (_gidById.TryGetValue(id, out var gid))
         {
             store.Update(r);
             try { await aria2.UnpauseAsync(gid); }
@@ -143,6 +331,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
 
     public Task DeleteAsync(long id, bool deleteFiles) => Locked(async () =>
     {
+        await StopVideoAsync(id);
         var r = store.Get(id);
         if (_gidById.Remove(id, out var gid))
         {
@@ -152,11 +341,18 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             await TryRemoveResultAsync(gid);
         }
         store.Delete(id);
-        if (deleteFiles && r != null)
+        if (r?.Kind == DownloadKind.Video)
+        {
+            // Parts without their record are useless, and a later job with the same name would take them as its own.
+            await DeleteDirWithRetryAsync(VideoJobRunner.WorkDir(r.Dir, Path.GetFileNameWithoutExtension(r.FileName)));
+            if (deleteFiles && r.Status == DownloadStatus.Finished) await DeleteWithRetryAsync(r.FullPath);
+        }
+        else if (deleteFiles && r != null)
         {
             await DeleteWithRetryAsync(r.FullPath);
             await DeleteWithRetryAsync(r.FullPath + ".aria2");
         }
+        PumpVideos();
     });
 
     public Task PollOnceAsync() => Locked(async () =>
@@ -186,6 +382,19 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             if (updated != r) store.Update(updated);
         }
         _lastStatus = all.ToDictionary(s => s.Gid);
+
+        foreach (var (id, job) in _videos)
+        {
+            if (store.Get(id) is not { Status: DownloadStatus.Downloading or DownloadStatus.Joining } r) continue;
+            var u = r with
+            {
+                Status = job.Joining ? DownloadStatus.Joining : DownloadStatus.Downloading,
+                DoneBytes = job.Done > 0 ? job.Done : r.DoneBytes,
+                TotalBytes = job.Total ?? r.TotalBytes,
+            };
+            if (u != r) store.Update(u);
+        }
+        PumpVideos();
     });
 
     private static DownloadRecord Apply(DownloadRecord r, Aria2Status s, DateTimeOffset now) => s.Status switch
@@ -284,12 +493,28 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         }
     }
 
+    private static async Task DeleteDirWithRetryAsync(string dir)
+    {
+        // A just-killed yt-dlp or ffmpeg can hold a part file for a moment.
+        for (var i = 0; Directory.Exists(dir); i++)
+        {
+            try { Directory.Delete(dir, true); }
+            catch (IOException) when (i < 30) { await Task.Delay(100); }
+            catch (UnauthorizedAccessException) when (i < 30) { await Task.Delay(100); }
+        }
+        var parent = Path.GetDirectoryName(dir)!;
+        try { if (Directory.Exists(parent) && !Directory.EnumerateFileSystemEntries(parent).Any()) Directory.Delete(parent); }
+        catch (IOException) { }
+    }
+
     private IReadOnlyList<DownloadSnapshot> Snapshot()
     {
         // Called inside the gate, so the gid map and last statuses are consistent.
         var list = store.ListAll().Select(r =>
         {
             Aria2Status? s = _gidById.TryGetValue(r.Id, out var gid) && _lastStatus.TryGetValue(gid, out var st) ? st : null;
+            if (_videos.TryGetValue(r.Id, out var job))
+                return new DownloadSnapshot(r, r.Status == DownloadStatus.Downloading ? job.Speed : 0, 0, null, 0);
             var live = s != null && r.Status == DownloadStatus.Downloading;
             return new DownloadSnapshot(r, live ? s!.DownloadSpeed : 0, live ? s!.Connections : 0, s?.Bitfield, s?.NumPieces ?? 0);
         }).ToList();

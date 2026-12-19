@@ -14,6 +14,7 @@ public sealed class ViewsTests
     [InlineData(DownloadStatus.Queued, true)]
     [InlineData(DownloadStatus.Downloading, true)]
     [InlineData(DownloadStatus.Paused, true)]
+    [InlineData(DownloadStatus.Joining, true)]
     [InlineData(DownloadStatus.Finished, false)]
     [InlineData(DownloadStatus.Expired, false)]
     public void Downloading(DownloadStatus s, bool expected) => Assert.Equal(expected, Views.Matches(R(s), "Downloading"));

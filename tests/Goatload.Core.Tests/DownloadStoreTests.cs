@@ -104,14 +104,64 @@ public sealed class DownloadStoreTests : IDisposable
     }
 
     [Fact]
-    public void Migrate_FromEmpty_SetsUserVersion1()
+    public void Migrate_FromEmpty_SetsCurrentVersion()
     {
         using var c = new SqliteConnection($"Data Source={DbPath};Pooling=False");
         c.Open();
         Schema.Migrate(c);
         using var cmd = c.CreateCommand();
         cmd.CommandText = "PRAGMA user_version";
-        Assert.Equal(1L, (long)cmd.ExecuteScalar()!);
-        Assert.Equal(1, Schema.Current);
+        Assert.Equal(2L, (long)cmd.ExecuteScalar()!);
+        Assert.Equal(2, Schema.Current);
+    }
+
+    [Fact]
+    public void Migrate_V1ToV2_KeepsRows()
+    {
+        using (var c = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            // The M1 (v1) table exactly as M1 created it, with one row.
+            cmd.CommandText = """
+                CREATE TABLE downloads(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, url TEXT NOT NULL, final_url TEXT, page_url TEXT,
+                    file_name TEXT NOT NULL, dir TEXT NOT NULL, category TEXT NOT NULL, status TEXT NOT NULL, total_bytes INTEGER,
+                    done_bytes INTEGER NOT NULL DEFAULT 0, is_private INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+                    finished_at TEXT, error TEXT, headers BLOB);
+                INSERT INTO downloads(kind, url, file_name, dir, category, status, done_bytes, created_at)
+                    VALUES ('File', 'https://x.test/old.zip', 'old.zip', 'C:\dl', 'Compressed', 'Paused', 42, '2026-12-19T10:00:00.0000000+00:00');
+                PRAGMA user_version = 1;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        using var store = new DownloadStore(DbPath);
+        var r = Assert.Single(store.ListAll());
+        Assert.Equal("https://x.test/old.zip", r.Url);
+        Assert.Equal(42, r.DoneBytes);
+        Assert.Null(r.Streams);
+        Assert.Null(r.QualityHeight);
+        var id = store.Insert(Rec() with { QualityHeight = 720 });
+        Assert.Equal(720, store.Get(id)!.QualityHeight);
+    }
+
+    [Fact]
+    public void Video_StreamsAndCookies_RoundTrip()
+    {
+        using var store = new DownloadStore(DbPath);
+        var streams = new[] { new Goatload.Core.Video.SniffedStream(new Uri("https://media.test/m.m3u8"), "hls", null), new Goatload.Core.Video.SniffedStream(new Uri("https://media.test/a.mp4"), "file", 99) };
+        var cookies = new[] { new BrowserCookie(".media.test", false, "/", true, 1893456000, "sid", "SECRETCOOKIE") };
+        var id = store.Insert(Rec() with { Kind = DownloadKind.Video, Streams = streams, QualityHeight = 360, Headers = new RequestHeaders(null, null, "UA/1", cookies) });
+        var r = store.Get(id)!;
+        Assert.Equal(streams, r.Streams);
+        Assert.Equal(cookies, r.Headers!.CookieList);
+        Assert.Equal(DownloadStatus.Joining, store.Get(store.Insert(Rec() with { Status = DownloadStatus.Joining }))!.Status);
+        Assert.Contains(store.ListUnfinished(), x => x.Status == DownloadStatus.Joining);
+
+        using var c = new SqliteConnection($"Data Source={DbPath};Pooling=False");
+        c.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT headers FROM downloads WHERE id = $id";
+        cmd.Parameters.AddWithValue("$id", id);
+        Assert.DoesNotContain("SECRETCOOKIE", Encoding.UTF8.GetString((byte[])cmd.ExecuteScalar()!));
     }
 }
