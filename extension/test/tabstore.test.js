@@ -25,13 +25,23 @@ test("dedupes ignoring query: keeps newest full URL and larger size, in place", 
   assert.equal(list[1].url, "https://cdn.media.test/v720.m3u8");
 });
 
-test("caps at 20, oldest dropped", async () => {
+test("caps at 20: playlists seen first stay (the master comes first)", async () => {
   const s = createTabStore(fakeStorage());
   for (let i = 0; i < 25; i++) await s.add(7, { url: `https://cdn.media.test/${i}.m3u8`, kind: "hls", size: null });
   const list = await s.list(7);
   assert.equal(list.length, 20);
-  assert.equal(list[0].url, "https://cdn.media.test/5.m3u8");
-  assert.equal(list[19].url, "https://cdn.media.test/24.m3u8");
+  assert.equal(list[0].url, "https://cdn.media.test/0.m3u8");
+  assert.equal(list[19].url, "https://cdn.media.test/19.m3u8");
+});
+
+test("caps at 20: many ad files never push out the master playlist", async () => {
+  const s = createTabStore(fakeStorage());
+  await s.add(8, { url: "https://cdn.media.test/master.m3u8", kind: "hls", size: null });
+  for (let i = 0; i < 40; i++) await s.add(8, { url: `https://ads.test/${i}.mp4`, kind: "file", size: 10 });
+  const list = await s.list(8);
+  assert.equal(list.length, 20);
+  assert.equal(list[0].url, "https://cdn.media.test/master.m3u8");
+  assert.equal(list[19].url, "https://ads.test/39.mp4"); // the oldest files make room
 });
 
 test("add returns the count", async () => {

@@ -28,7 +28,12 @@ export function createTabStore(storage = chrome.storage.session) {
         same.size = larger >= 0 ? larger : null;
       } else {
         list.push({ url, kind, size: size ?? null });
-        if (list.length > MAX_PER_TAB) list.splice(0, list.length - MAX_PER_TAB);
+        if (list.length > MAX_PER_TAB) {
+          // Make room from the oldest direct file (ads, previews); playlists seen first stay, as the master is
+          // usually the first one. With no file to drop, the newcomer is the one left out.
+          const file = list.findIndex((s) => s.kind === "file");
+          list.splice(file >= 0 ? file : list.length - 1, 1);
+        }
       }
       await storage.set({ [key(tabId)]: list });
       return list.length;

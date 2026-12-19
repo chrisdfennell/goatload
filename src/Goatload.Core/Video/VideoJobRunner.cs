@@ -7,7 +7,8 @@ using Goatload.Core.Store;
 
 namespace Goatload.Core.Video;
 
-public sealed record SniffedStream(Uri Url, string Kind /* "hls" | "dash" | "file" */, long? Size);
+/// <param name="Clicked">The one Chris picked (popup row, right-clicked video): the fallback whatever its kind.</param>
+public sealed record SniffedStream(Uri Url, string Kind /* "hls" | "dash" | "file" */, long? Size, bool Clicked = false);
 
 public sealed record VideoRequest(Uri PageUrl, string? Title, IReadOnlyList<SniffedStream> Streams, IReadOnlyList<BrowserCookie> Cookies, string? UserAgent);
 
@@ -39,18 +40,21 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
         var cookies = WriteCookies(r.Cookies);
         try
         {
-            var first = await DownloadAsync(r.PageUrl, null);
-            if (first is not VideoResult.Failed { Message: Unsupported }) return first;
+            var (first, pageBytes) = await DownloadAsync(r.PageUrl, null);
+            // Fall back when yt-dlp doesn't know the site, and also when it couldn't read the page at all
+            // (a bot check, say) while the browser already played a stream from it.
+            if (first is not VideoResult.Failed failed || (failed.Message != Unsupported && pageBytes > 0)) return first;
+            var pageError = failed.Message == Unsupported ? null : failed.Message;
 
             var stream = Fallback(r.Streams);
-            if (stream == null) return new VideoResult.Failed("No video found on this page");
+            if (stream == null) return new VideoResult.Failed(pageError ?? "No video found on this page");
             if (stream.Kind == "file") return new VideoResult.FallbackToFile(stream.Url, r.PageUrl);
-            var second = await DownloadAsync(stream.Url, r.PageUrl);
-            return second is VideoResult.Failed { Message: Unsupported } ? new VideoResult.Failed("No video formats found in the stream") : second;
+            var (second, _) = await DownloadAsync(stream.Url, r.PageUrl);
+            return second is VideoResult.Failed { Message: Unsupported } ? new VideoResult.Failed(pageError ?? "No video formats found in the stream") : second;
         }
         finally { Delete(cookies); }
 
-        async Task<VideoResult> DownloadAsync(Uri target, Uri? referer)
+        async Task<(VideoResult, long)> DownloadAsync(Uri target, Uri? referer)
         {
             var tracker = new VideoProgressTracker();
             var parts = Directory.CreateDirectory(Path.GetDirectoryName(work)!);
@@ -60,7 +64,7 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
             {
                 lock (tracker) { if (tracker.Feed(line)) onProgress(tracker); }
             }, null, ct);
-            return exit switch
+            return (exit switch
             {
                 null => new VideoResult.Canceled(),
                 _ when tracker.Unsupported => new VideoResult.Failed(Unsupported),
@@ -68,7 +72,7 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
                 0 => new VideoResult.Failed("yt-dlp finished without an .mp4"),
                 -1 => new VideoResult.Failed(NotFound),
                 _ => new VideoResult.Failed(tracker.LastError ?? $"yt-dlp stopped (exit code {exit})"),
-            };
+            }, tracker.DoneBytes);
         }
 
         VideoResult Finish()
@@ -97,28 +101,28 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
         var cookies = WriteCookies(r.Cookies);
         try
         {
-            var (json, unsupported) = await ProbeOneAsync(r.PageUrl, null);
-            var stream = r.Streams.FirstOrDefault(s => s.Kind == "hls") ?? r.Streams.FirstOrDefault(s => s.Kind == "dash");
-            if (unsupported && stream != null) (json, _) = await ProbeOneAsync(stream.Url, r.PageUrl);
+            var json = await ProbeOneAsync(r.PageUrl, null);
+            // Same rule as the download: no answer from the page means ask the stream.
+            if (json == null && Fallback(r.Streams) is { Kind: "hls" or "dash" } stream) json = await ProbeOneAsync(stream.Url, r.PageUrl);
             return json == null ? best : YtDlpFormats.Parse(json);
         }
         finally { Delete(cookies); }
 
-        async Task<(string? Json, bool Unsupported)> ProbeOneAsync(Uri target, Uri? referer)
+        async Task<string?> ProbeOneAsync(Uri target, Uri? referer)
         {
             // 20 s per yt-dlp run, not for both: page plus stream fallback can need two slow starts.
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
-            var tracker = new VideoProgressTracker();
             var stdout = new StringBuilder();
             var exit = await ExecAsync(YtDlpArgs.Probe(target, referer, r.UserAgent, cookies),
-                line => { lock (tracker) tracker.Feed(line); }, line => { lock (stdout) stdout.Append(line); }, timeout.Token);
-            return (exit == 0 ? stdout.ToString() : null, tracker.Unsupported);
+                _ => { }, line => { lock (stdout) stdout.Append(line); }, timeout.Token);
+            return exit == 0 ? stdout.ToString() : null;
         }
     }
 
     private static SniffedStream? Fallback(IReadOnlyList<SniffedStream> streams) =>
-        streams.FirstOrDefault(s => s.Kind == "hls")
+        streams.FirstOrDefault(s => s.Clicked)
+        ?? streams.FirstOrDefault(s => s.Kind == "hls")
         ?? streams.FirstOrDefault(s => s.Kind == "dash")
         ?? streams.Where(s => s.Kind == "file").OrderByDescending(s => s.Size ?? -1).FirstOrDefault();
 
@@ -139,12 +143,14 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
         catch (Win32Exception) { return -1; }
         using (p)
         {
+            ChildJob.Add(p); // yt-dlp and its ffmpeg never outlive Goatload, even after a crash
             using var reg = ct.Register(() => { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } });
             var outTask = PumpAsync(p.StandardOutput, onOutLine ?? onErrLine);
             var errTask = PumpAsync(p.StandardError, onErrLine);
             await p.WaitForExitAsync(CancellationToken.None);
             await Task.WhenAll(outTask, errTask);
-            return ct.IsCancellationRequested ? null : p.ExitCode;
+            // Canceled after a clean exit is a finished job: its file must be kept, not dropped with the work folder.
+            return ct.IsCancellationRequested && p.ExitCode != 0 ? null : p.ExitCode;
         }
     }
 

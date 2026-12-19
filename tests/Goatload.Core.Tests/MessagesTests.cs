@@ -205,6 +205,15 @@ public sealed class HeaderInjectionTests
     }
 
     [Fact]
+    public void Video_ClickedFlagKept()
+    {
+        var e = Video(o => ((JsonObject)((JsonArray)o["streams"]!)[1]!)["clicked"] = true);
+        Assert.True(Messages.TryParseVideo(e, out var r, out _, out _, out _));
+        Assert.False(r!.Streams[0].Clicked);
+        Assert.True(r.Streams[1].Clicked);
+    }
+
+    [Fact]
     public void Video_DropsUnknownKinds()
     {
         var e = Video(o => ((JsonArray)o["streams"]!).Add(new JsonObject { ["url"] = "https://cdn.media.test/x", ["kind"] = "rtmp" }));

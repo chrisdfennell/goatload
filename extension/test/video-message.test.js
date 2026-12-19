@@ -28,9 +28,12 @@ test("exact keys", () => {
   assert.deepEqual(Object.keys(m.streams[0]).sort(), ["kind", "size", "url"]);
 });
 
-test("clicked stream first, the rest as stored", () => {
+test("clicked stream first and marked, the rest as stored", () => {
   const m = buildVideoMessage({ ...base(), clicked: "https://cdn.media.test/a.mp4" });
   assert.deepEqual(m.streams.map((s) => s.url), ["https://cdn.media.test/a.mp4", "https://cdn.media.test/master.m3u8"]);
+  assert.equal(m.streams[0].clicked, true);
+  assert.equal("clicked" in m.streams[1], false);
+  assert.equal(buildVideoMessage(base()).streams.some((s) => "clicked" in s), false);
   assert.deepEqual(buildVideoMessage(base()).streams.map((s) => s.url), ["https://cdn.media.test/master.m3u8", "https://cdn.media.test/a.mp4"]);
 });
 

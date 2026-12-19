@@ -147,6 +147,15 @@ public sealed class VideoManagerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AfterStopVideos_NothingNewStarts()
+    {
+        await _h.Manager.StopVideosAsync();
+        var r = await _h.Manager.AddVideoAsync(Req(), "late.mp4", VideoDir, null, start: true);
+        await _h.Manager.PollOnceAsync();
+        Assert.Equal(DownloadStatus.Queued, _h.Get(r.Id).Status);
+    }
+
+    [Fact]
     public async Task Delete_RemovesRecordAndWorkFolder()
     {
         _h.Server.KbpsOverride = 4;

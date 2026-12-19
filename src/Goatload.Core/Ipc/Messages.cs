@@ -68,7 +68,8 @@ public static class Messages
             if (streams.Count == MaxStreams) break;
             var kind = Str(s, "kind");
             if (HttpUrl(Str(s, "url")) is not { } url || kind is not ("hls" or "dash" or "file")) continue;
-            streams.Add(new SniffedStream(url, kind, s.TryGetProperty("size", out var z) && z.ValueKind == JsonValueKind.Number && z.TryGetInt64(out var n) && n >= 0 ? n : null));
+            streams.Add(new SniffedStream(url, kind, s.TryGetProperty("size", out var z) && z.ValueKind == JsonValueKind.Number && z.TryGetInt64(out var n) && n >= 0 ? n : null,
+                Bool(s, "clicked") && !streams.Any(x => x.Clicked)));
         }
 
         var cookies = new List<BrowserCookie>();

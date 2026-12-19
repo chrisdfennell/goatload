@@ -28,6 +28,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     }
 
     private readonly Dictionary<long, VideoJob> _videos = [];
+    private bool _stopping;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<long, string> _gidById = [];
     private readonly Dictionary<string, long> _idByGid = [];
@@ -169,6 +170,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     /// <summary>App exit: stop every yt-dlp run; the records stay unfinished and restart next time.</summary>
     public Task StopVideosAsync() => Locked(async () =>
     {
+        _stopping = true; // a poll already waiting on the gate must not start new runs after this
         foreach (var id in _videos.Keys.ToList()) await StopVideoAsync(id);
     });
 
@@ -181,6 +183,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     /// <summary>Starts queued video jobs, oldest first, up to MaxConcurrent at once. Inside the gate.</summary>
     private void PumpVideos()
     {
+        if (_stopping) return;
         foreach (var r in store.ListUnfinished().Where(r => r.Kind == DownloadKind.Video && r.Status == DownloadStatus.Queued))
         {
             if (_videos.Count >= Math.Max(1, settings().MaxConcurrent)) return;
@@ -219,7 +222,12 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         if (!_videos.TryGetValue(id, out var current) || current != job) return;
         _videos.Remove(id);
         job.Cts.Dispose();
-        await ApplyVideoResultAsync(id, run);
+        try { await ApplyVideoResultAsync(id, run); }
+        catch (Exception e)
+        {
+            // Nobody awaits this handler: an error here would leave the job showing "Downloading" forever.
+            if (store.Get(id) is { } r) store.Update(r with { Status = DownloadStatus.Failed, Error = e.Message });
+        }
         PumpVideos();
     }
 

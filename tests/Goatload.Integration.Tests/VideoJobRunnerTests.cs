@@ -66,6 +66,13 @@ public sealed class VideoJobRunnerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Probe_PageFetchFails_UsesStream()
+    {
+        var q = await Runner().ProbeAsync(Req(Hls) with { PageUrl = _s.Url("/forbidden") }, default);
+        Assert.Equal(new int?[] { null, 720, 360 }, q.Select(x => x.Height));
+    }
+
+    [Fact]
     public async Task DirectFile_ReturnsFallbackToFile()
     {
         var file = new SniffedStream(_s.Url("/file/big.bin"), "file", 1000);
@@ -73,6 +80,30 @@ public sealed class VideoJobRunnerTests : IAsyncLifetime
         var f = Assert.IsType<VideoResult.FallbackToFile>(r);
         Assert.Equal(file.Url, f.Url);
         Assert.Equal(_s.Url("/blank"), f.Referer);
+    }
+
+    [Fact]
+    public async Task PageFetchFails_FallsBackToHls()
+    {
+        var req = Req(Hls) with { PageUrl = _s.Url("/forbidden") };
+        var r = await Runner().RunAsync(req, _dir, "f403", null, _ => { }, default);
+        Assert.IsType<VideoResult.Done>(r);
+    }
+
+    [Fact]
+    public async Task PageFetchFails_NoStreams_ShowsPageError()
+    {
+        var req = Req() with { PageUrl = _s.Url("/forbidden") };
+        var r = await Runner().RunAsync(req, _dir, "f403", null, _ => { }, default);
+        Assert.Contains("403", Assert.IsType<VideoResult.Failed>(r).Message);
+    }
+
+    [Fact]
+    public async Task ClickedFile_WinsOverHls()
+    {
+        var file = new SniffedStream(_s.Url("/file/big.bin"), "file", 1000, Clicked: true);
+        var r = await Runner().RunAsync(Req(Hls, file), _dir, "c", null, _ => { }, default);
+        Assert.Equal(file.Url, Assert.IsType<VideoResult.FallbackToFile>(r).Url);
     }
 
     [Fact]

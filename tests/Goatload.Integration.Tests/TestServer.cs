@@ -95,6 +95,10 @@ public sealed class TestServer : IAsyncDisposable
             ctx.Response.ContentType = "text/html";
             await ctx.Response.WriteAsync("<html><body>nothing</body></html>");
         }
+        else if (path == "/forbidden")
+        {
+            ctx.Response.StatusCode = 403; // a page behind a bot check: yt-dlp can't read it, the browser could
+        }
         else if (path == "/plain")
         {
             ctx.Response.ContentType = "text/plain";
