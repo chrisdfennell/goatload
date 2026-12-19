@@ -1,0 +1,40 @@
+using System.Text;
+using Goatload.Core.Ipc;
+
+namespace Goatload.Core.Tests;
+
+public sealed class NativeHostTests
+{
+    private static async Task<MemoryStream> Frames(params string[] msgs)
+    {
+        var ms = new MemoryStream();
+        foreach (var m in msgs) await Framing.WriteAsync(ms, Encoding.UTF8.GetBytes(m), default);
+        ms.Position = 0;
+        return ms;
+    }
+
+    private static async Task<List<string>> ReadAll(MemoryStream ms)
+    {
+        ms.Position = 0;
+        var list = new List<string>();
+        while (await Framing.ReadAsync(ms, default) is { } f) list.Add(Encoding.UTF8.GetString(f));
+        return list;
+    }
+
+    [Fact]
+    public async Task NativeHost_ForwardsAndReplies()
+    {
+        var stdin = await Frames("{\"n\":1}", "{\"n\":2}");
+        var stdout = new MemoryStream();
+        await NativeHost.RunAsync(stdin, stdout, m => Task.FromResult<byte[]?>(Encoding.UTF8.GetBytes("re:" + Encoding.UTF8.GetString(m))));
+        Assert.Equal(["re:{\"n\":1}", "re:{\"n\":2}"], await ReadAll(stdout));
+    }
+
+    [Fact]
+    public async Task NativeHost_AppUnreachable_RepliesError()
+    {
+        var stdout = new MemoryStream();
+        await NativeHost.RunAsync(await Frames("{\"type\":\"hello\"}"), stdout, _ => Task.FromResult<byte[]?>(null));
+        Assert.Equal(["{\"ok\":false,\"error\":\"app-unreachable\"}"], await ReadAll(stdout));
+    }
+}
