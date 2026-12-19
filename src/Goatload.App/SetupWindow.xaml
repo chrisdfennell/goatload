@@ -1,0 +1,89 @@
+<Window x:Class="Goatload.App.SetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource GoatWindow}"
+        Title="Goatload: setup" Width="580" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen">
+    <StackPanel>
+        <DockPanel Background="{DynamicResource Panel}">
+            <Path x:Name="Mark" DockPanel.Dock="Left" Fill="{DynamicResource Hay}" Width="22" Height="22" Stretch="Uniform" Margin="18,12,10,12" />
+            <TextBlock Text="Set up Goatload" Style="{StaticResource Stamp}" FontSize="19" Foreground="{DynamicResource Text}" VerticalAlignment="Center" />
+        </DockPanel>
+        <Border Height="3" Background="{DynamicResource Barn}" />
+
+        <!-- Step rail: the current step in Hay, done steps in Text, the rest dim. -->
+        <StackPanel Orientation="Horizontal" Margin="20,14,20,0">
+            <StackPanel x:Name="Rail1Group" Orientation="Horizontal">
+                <TextBlock x:Name="Rail1" Text="1 FOLDER" Style="{StaticResource Stamp}" />
+                <TextBlock Text="  ·  " Style="{StaticResource Stamp}" />
+            </StackPanel>
+            <TextBlock x:Name="Rail2" Text="2 PRIVATE" Style="{StaticResource Stamp}" />
+            <TextBlock Text="  ·  " Style="{StaticResource Stamp}" />
+            <TextBlock x:Name="Rail3" Text="3 PIN" Style="{StaticResource Stamp}" />
+            <TextBlock Text="  ·  " Style="{StaticResource Stamp}" />
+            <TextBlock x:Name="Rail4" Text="4 SITES" Style="{StaticResource Stamp}" />
+        </StackPanel>
+        <Border Height="1" Background="{DynamicResource Line}" Margin="20,8,20,0" />
+
+        <Grid Margin="20,16,20,0" MinHeight="170">
+            <!-- 1: download folder -->
+            <StackPanel x:Name="Step1">
+                <TextBlock Text="Where downloads go" Style="{StaticResource Stamp}" FontSize="16" Foreground="{DynamicResource Text}" />
+                <TextBlock Style="{StaticResource Body}" Foreground="{DynamicResource TextDim}" TextWrapping="Wrap" Margin="0,4,0,14"
+                           Text="Everything Goatload downloads lands here, in a folder per category." />
+                <DockPanel>
+                    <TextBlock Text="Folder" Style="{StaticResource Stamp}" Width="84" VerticalAlignment="Center" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="Browse" Tag="{StaticResource IconFolder}" Margin="6,0,0,0" Click="BrowseRoot_Click" />
+                    <TextBox x:Name="RootBox" />
+                </DockPanel>
+            </StackPanel>
+
+            <!-- 2: private folder -->
+            <StackPanel x:Name="Step2" Visibility="Collapsed">
+                <TextBlock Text="Private folder" Style="{StaticResource Stamp}" FontSize="16" Foreground="{DynamicResource Text}" />
+                <TextBlock Style="{StaticResource Body}" Foreground="{DynamicResource TextDim}" TextWrapping="Wrap" Margin="0,4,0,14"
+                           Text="Private downloads go here, in a hidden folder outside Downloads. Goatload makes it if it isn't there." />
+                <DockPanel>
+                    <TextBlock Text="Folder" Style="{StaticResource Stamp}" Width="84" VerticalAlignment="Center" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="Browse" Tag="{StaticResource IconFolder}" Margin="6,0,0,0" Click="BrowsePrivate_Click" />
+                    <TextBox x:Name="PrivateBox" />
+                </DockPanel>
+            </StackPanel>
+
+            <!-- 3: PIN -->
+            <StackPanel x:Name="Step3" Visibility="Collapsed">
+                <TextBlock Text="PIN" Style="{StaticResource Stamp}" FontSize="16" Foreground="{DynamicResource Text}" />
+                <TextBlock Style="{StaticResource Body}" Foreground="{DynamicResource TextDim}" TextWrapping="Wrap" Margin="0,4,0,14"
+                           Text="4 to 8 digits. It opens the private downloads." />
+                <DockPanel Margin="0,0,0,10">
+                    <TextBlock Text="PIN" Style="{StaticResource Stamp}" Width="84" VerticalAlignment="Center" />
+                    <PasswordBox x:Name="PinBox" Width="140" MaxLength="8" HorizontalAlignment="Left" />
+                </DockPanel>
+                <DockPanel>
+                    <TextBlock Text="Again" Style="{StaticResource Stamp}" Width="84" VerticalAlignment="Center" />
+                    <PasswordBox x:Name="PinAgainBox" Width="140" MaxLength="8" HorizontalAlignment="Left" />
+                </DockPanel>
+            </StackPanel>
+
+            <!-- 4: private sites -->
+            <StackPanel x:Name="Step4" Visibility="Collapsed">
+                <TextBlock Text="Private sites" Style="{StaticResource Stamp}" FontSize="16" Foreground="{DynamicResource Text}" />
+                <TextBlock Style="{StaticResource Body}" Foreground="{DynamicResource TextDim}" TextWrapping="Wrap" Margin="0,4,0,14"
+                           Text="One per line. Downloads from these sites, and their subdomains, go private." />
+                <DockPanel>
+                    <TextBlock Text="Sites" Style="{StaticResource Stamp}" Width="84" VerticalAlignment="Top" Margin="0,5,0,0" />
+                    <TextBox x:Name="SitesBox" Height="100" AcceptsReturn="True" TextWrapping="NoWrap"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
+                </DockPanel>
+                <TextBlock Text="You can add sites later in Settings → Private." Foreground="{DynamicResource TextDim}" Margin="84,6,0,0" />
+            </StackPanel>
+        </Grid>
+
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Barn}" Margin="104,6,20,0" Visibility="Collapsed" TextWrapping="Wrap" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12,20,18">
+            <Button x:Name="BackButton" Style="{StaticResource PlainButton}" Content="Back" Click="Back_Click" />
+            <Button x:Name="NextButton" Style="{StaticResource PrimaryButton}" Content="Next" Margin="8,0,0,0" IsDefault="True" Click="Next_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>

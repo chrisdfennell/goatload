@@ -5,6 +5,7 @@ using Goatload.Core;
 using Goatload.Core.Aria2;
 using Goatload.Core.Downloads;
 using Goatload.Core.Ipc;
+using Goatload.Core.Private;
 using Goatload.Core.Store;
 using Goatload.Core.Ui;
 using Goatload.Core.Video;
@@ -36,6 +37,9 @@ public partial class App : Application
     public Tray Tray { get; private set; } = null!;
     public IReadOnlyList<string> Aria2Output => _aria?.RecentOutput ?? [];
     public bool Quitting => _quitting;
+    public PrivateVault Vault { get; } = new(AppPaths.Data);
+    /// <summary>Null until private mode is set up (or when the vault can't be read).</summary>
+    public PrivateConfig? PrivateConfig { get; private set; }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -52,6 +56,8 @@ public partial class App : Application
         {
             Settings = _settingsStore.Load();
             ApplyTheme(Settings.Theme);
+            try { PrivateConfig = Vault.Load(); }
+            catch (Exception) { PrivateConfig = null; } // unreadable vault (other user, corrupt): treat as not set up
 
             _aria2c = ToolPaths.Find("aria2c.exe");
             if (_aria2c == null)
@@ -86,7 +92,15 @@ public partial class App : Application
             };
             _updateTimer.Start();
 
+            SetupWindow? setup = null;
+            if (!Settings.FirstRunDone)
+            {
+                if (PrivateConfig == null) (setup = new SetupWindow(this, 1)).Show();
+                else SaveSettings(Settings with { FirstRunDone = true }); // never replace an existing PIN unasked
+            }
+
             await RouteArgsAsync(_args);
+            setup?.Activate(); // in front of the main window
         }
         catch (Exception ex)
         {
@@ -249,6 +263,24 @@ public partial class App : Application
     {
         foreach (var s in Manager.Current.Where(s => s.Record.Status is DownloadStatus.Queued or DownloadStatus.Downloading or DownloadStatus.Joining))
             await Manager.PauseAsync(s.Record.Id);
+    }
+
+    /// <summary>Folder first, so a folder that can't be made leaves no vault pointing at it.</summary>
+    public void SavePrivateConfig(PrivateConfig c)
+    {
+        PrivateVault.PrepareFolder(c.Folder);
+        Vault.Save(c);
+        PrivateConfig = c;
+    }
+
+    /// <summary>True when private mode is set up; otherwise runs the setup from the private-folder step first.</summary>
+    public bool EnsurePrivateSetup(Window? owner = null)
+    {
+        if (PrivateConfig != null) return true;
+        var w = new SetupWindow(this, 2);
+        if (owner is { IsLoaded: true }) w.Owner = owner;
+        w.ShowDialog();
+        return PrivateConfig != null;
     }
 
     public void SaveSettings(Settings s)

@@ -24,6 +24,8 @@ public sealed record Settings
     public int BtPort { get; init; } = 51881;
     /// <summary>Last successful <c>yt-dlp -U</c> of the bundled copy.</summary>
     public DateTimeOffset? YtDlpLastUpdate { get; init; }
+    /// <summary>The first-run setup was finished or closed; missing in older files, so it shows once.</summary>
+    public bool FirstRunDone { get; init; }
 
     /// <summary>"PDF, .txt  jpg" -> ["pdf", "txt", "jpg"]: lower-case, no dots, no repeats.</summary>
     public static List<string> ParseTypeList(string text) =>

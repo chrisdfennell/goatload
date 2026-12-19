@@ -66,6 +66,25 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void OldSettingsFile_FirstRunDoneFalse()
+    {
+        File.WriteAllText(Path.Combine(_dir, "settings.json"), """{"Connections":8,"Theme":"Hayloft"}""");
+        var s = new SettingsStore(_dir).Load();
+        Assert.Equal(8, s.Connections);
+        Assert.False(s.FirstRunDone);
+    }
+
+    [Fact]
+    public void FirstRunDone_RoundTrips()
+    {
+        var store = new SettingsStore(_dir);
+        store.Save(store.Load() with { FirstRunDone = true });
+        Assert.True(store.Load().FirstRunDone);
+        store.Save(store.Load() with { FirstRunDone = false });
+        Assert.False(store.Load().FirstRunDone);
+    }
+
+    [Fact]
     public void FolderFor_RelativeJoinsRoot_AbsoluteKept()
     {
         var s = new Settings { DownloadRoot = @"C:\root" };
