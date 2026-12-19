@@ -4,7 +4,7 @@ namespace Goatload.Core.Private;
 
 public static class PrivateSites
 {
-    private static readonly IdnMapping Idn = new();
+    private static readonly IdnMapping Idn = new() { UseStd3AsciiRules = true }; // letters, digits, hyphens only
 
     public static string? Normalize(string entry)
     {
@@ -12,12 +12,17 @@ public static class PrivateSites
         var i = s.IndexOf("://", StringComparison.Ordinal);
         if (i >= 0) s = s[(i + 3)..];
         s = s.Split('/', '?', '#')[0];
+        s = s[(s.LastIndexOf('@') + 1)..]; // drop user:pass@
         s = s.Split(':')[0]; // shortcut: IPv6 literals are not supported, nobody lists those
         s = s.ToLowerInvariant().Trim('.');
         if (s.StartsWith("*.")) s = s[2..];
         if (s.StartsWith("www.")) s = s[4..];
         if (s.Length == 0 || s.Any(char.IsWhiteSpace)) return null;
-        try { return Idn.GetAscii(s); }
+        try
+        {
+            var ascii = Idn.GetAscii(s);
+            return Uri.CheckHostName(ascii) == UriHostNameType.Dns && ascii.Contains('.') ? ascii : null;
+        }
         catch (ArgumentException) { return null; }
     }
 
@@ -39,7 +44,7 @@ public static class PrivateSites
     public static bool Matches(Uri? url, IReadOnlyList<string> normalizedSites)
     {
         if (url is null || !url.IsAbsoluteUri) return false;
-        var host = url.IdnHost.ToLowerInvariant();
+        var host = url.IdnHost.ToLowerInvariant().TrimEnd('.');
         return normalizedSites.Any(site => host == site || host.EndsWith("." + site, StringComparison.Ordinal));
     }
 
