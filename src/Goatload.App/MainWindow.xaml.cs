@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Shell;
+using Goatload.Core.Downloads;
 using Goatload.Core.Private;
 using Goatload.Core.Setup;
 using Goatload.Core.Store;
@@ -126,6 +127,10 @@ public partial class MainWindow : Window
         catch (InvalidOperationException)
         {
             GoatDialog.Problem(this, "Pause it first", "A download that's running can't be marked private. Pause it, then try again.");
+        }
+        catch (PrivateFolderMissingException)
+        {
+            GoatDialog.Problem(this, "The private folder can't be reached", "Nothing was changed. Plug in its drive, then try again.");
         }
         catch (Exception)
         {

@@ -207,6 +207,24 @@ public sealed class WholeBranchReviewTests : IDisposable
         Assert.Contains("catch (Exception) when (isPrivate)",
             File.ReadAllText(Path.Combine(RepoRoot(), "src", "Goatload.App", "MessageRouter.cs")));
 
+    // Finding 8: mark private with the private folder's drive gone leaves the row as it was.
+
+    [Fact]
+    public async Task MarkPrivate_FolderUnreachable_RowAndJobUntouched()
+    {
+        var rec = await _mgr.AddAsync(new NewDownload("https://example.com/a.zip", null, null, "a.zip", Dl, Category.Compressed, null), start: true);
+        var blocker = Path.Combine(_root, "afile.txt");
+        File.WriteAllText(blocker, "in the way"); // a folder under a file can't be made, like an unplugged drive
+
+        await Assert.ThrowsAsync<PrivateFolderMissingException>(() => _mgr.MarkPrivateAsync(rec.Id, Path.Combine(blocker, "Private")));
+
+        Assert.Empty(_aria.Removed);
+        var r = _store.Get(rec.Id)!;
+        Assert.False(r.IsPrivate);
+        Assert.Equal(DownloadStatus.Queued, r.Status);
+        Assert.Equal(Dl, r.Dir);
+    }
+
     internal static string RepoRoot()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);

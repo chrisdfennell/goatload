@@ -21,6 +21,9 @@ public sealed class NotATorrentException(string message = NotATorrentException.T
     public const string Text = "Not a torrent file";
 }
 
+/// <summary>The private folder can't be made (its drive is gone); the message names nothing.</summary>
+public sealed class PrivateFolderMissingException(Exception inner) : IOException("The private folder can't be reached", inner);
+
 public sealed record DownloadSnapshot(DownloadRecord Record, long SpeedBps, int Connections, string? Bitfield, int NumPieces);
 
 /// <summary>
@@ -751,6 +754,12 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         if (r.Status is not (DownloadStatus.Finished or DownloadStatus.Paused or DownloadStatus.Queued or DownloadStatus.Failed or DownloadStatus.Expired)
             || _videos.ContainsKey(id))
             throw new InvalidOperationException("Pause the download before marking it private");
+        // Before anything is stopped: with the folder out of reach the row stays exactly as it was.
+        try { Directory.CreateDirectory(privateFolder); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            throw new PrivateFolderMissingException(e);
+        }
         if (_gidById.Remove(id, out var gid))
         {
             _idByGid.Remove(gid);
@@ -765,7 +774,6 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             catch (Aria2Exception) { }
             await TryRemoveResultAsync(gid);
         }
-        Directory.CreateDirectory(privateFolder);
         var finished = r.Status == DownloadStatus.Finished;
         // A torrent whose files were never picked has nothing of its own on disk (its name may be someone else's folder).
         var unpicked = r.Kind == DownloadKind.Torrent && r.SelectedFiles == null;
