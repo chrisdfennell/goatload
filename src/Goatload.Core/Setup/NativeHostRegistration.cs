@@ -19,6 +19,8 @@ public static partial class NativeHostRegistration
     [GeneratedRegex("^[a-p]{32}$")]
     private static partial Regex ChromiumId();
 
+    public static bool IsChromiumId(string id) => ChromiumId().IsMatch(id);
+
     // Firefox add-on IDs are email-like or a {GUID}.
     [GeneratedRegex(@"^([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+|\{[0-9a-fA-F-]{36}\})$")]
     private static partial Regex GeckoId();

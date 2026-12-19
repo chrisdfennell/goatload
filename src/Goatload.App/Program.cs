@@ -120,7 +120,7 @@ public static class Program
             }
             else
             {
-                SetupCommand.Uninstall(Registry.CurrentUser, AppPaths.Data);
+                SetupCommand.Uninstall(Registry.CurrentUser, AppPaths.Data, Path.Combine(AppContext.BaseDirectory, "ids.json"));
                 AssociationsChanged();
             }
             return 0;
