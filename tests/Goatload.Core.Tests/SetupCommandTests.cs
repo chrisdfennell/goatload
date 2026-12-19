@@ -125,8 +125,8 @@ public sealed class SetupCommandTests : IDisposable
     [Fact]
     public void Install_EdgeEntry_IsOnlyAStringUpdateUrl()
     {
-        // Edge reads Extensions\<id> from HKCU as from HKLM, but takes only update_url there: a "path" or "version"
-        // (local .crx) is ignored per user, and update_url must be a REG_SZ.
+        // Edge (Chromium's external registry loader) reads Extensions\<id> from HKCU as from HKLM; a store install
+        // is one REG_SZ update_url, no local "path"/"version".
         SetupCommand.Install(_root, Exe, _dir, AllIds(), false, false);
         SetupCommand.Install(_root, Exe, _dir, AllIds(), false, false); // a reinstall over itself
         using var k = _root.OpenSubKey(EdgeExt + IdB)!;
