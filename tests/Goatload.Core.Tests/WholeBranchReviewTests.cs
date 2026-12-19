@@ -95,6 +95,54 @@ public sealed class WholeBranchReviewTests : IDisposable
         Assert.Contains("headers, isPrivate)", router);
     }
 
+    // Finding 4: a restore never deletes a file Goatload didn't (provably) write.
+
+    [Theory]
+    [InlineData(DownloadStatus.Queued)]
+    [InlineData(DownloadStatus.Paused)]
+    public async Task Restore_NothingDownloaded_FileAlreadyThere_KeepsIt_PicksNewName(DownloadStatus status)
+    {
+        File.WriteAllText(Path.Combine(Dl, "a.zip"), "mine");
+        var id = Insert("a.zip", status);
+
+        await _mgr.RestoreAsync();
+
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(Dl, "a.zip")));
+        Assert.Equal("a (2).zip", _store.Get(id)!.FileName);
+        Assert.Equal("a (2).zip", Assert.Single(_aria.Jobs).Options["out"]);
+    }
+
+    [Fact]
+    public async Task Restore_ActiveRow_CompleteFileNoControlFile_Finished()
+    {
+        File.WriteAllBytes(Path.Combine(Dl, "a.zip"), new byte[1000]);
+        var id = Insert("a.zip", DownloadStatus.Downloading, done: 900, total: 1000);
+
+        await _mgr.RestoreAsync();
+
+        var r = _store.Get(id)!;
+        Assert.Equal(DownloadStatus.Finished, r.Status);
+        Assert.Equal(1000, r.DoneBytes);
+        Assert.NotNull(r.FinishedAt);
+        Assert.Equal(1000, new FileInfo(Path.Combine(Dl, "a.zip")).Length);
+        Assert.Empty(_aria.Jobs);
+    }
+
+    [Fact]
+    public async Task Restore_ActiveRow_WrongSizeNoControlFile_KeepsFile_PicksNewName()
+    {
+        File.WriteAllText(Path.Combine(Dl, "a.zip"), "short");
+        var id = Insert("a.zip", DownloadStatus.Downloading, done: 500, total: 1000);
+
+        await _mgr.RestoreAsync();
+
+        Assert.Equal("short", File.ReadAllText(Path.Combine(Dl, "a.zip")));
+        var r = _store.Get(id)!;
+        Assert.Equal("a (2).zip", r.FileName);
+        Assert.Equal(0, r.DoneBytes);
+        Assert.Equal("a (2).zip", Assert.Single(_aria.Jobs).Options["out"]);
+    }
+
     internal static string RepoRoot()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);

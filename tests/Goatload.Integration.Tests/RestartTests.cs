@@ -48,7 +48,7 @@ public sealed class RestartTests
     }
 
     [Fact]
-    public async Task KillBeforeControlFile_RestartsCleanly()
+    public async Task FileWithoutControlFile_KeptAndRestartedUnderNewName()
     {
         await using var h = await Harness.StartAsync();
         Directory.CreateDirectory(h.DownloadDir);
@@ -66,8 +66,9 @@ public sealed class RestartTests
         var done = await h.WaitFinishedAsync(id);
         Assert.Equal(DownloadStatus.Finished, done.Status);
         Assert.Null(done.Error);
-        Assert.Equal(h.BigHash, Harness.HashOf(path));
-        Assert.Contains("progress record was lost, restarted", h.Manager.Notes(id));
+        Assert.Equal(garbage, File.ReadAllBytes(path)); // never deleted: it may not be Goatload's
+        Assert.Equal("big (2).bin", done.FileName);
+        Assert.Equal(h.BigHash, Harness.HashOf(done.FullPath));
     }
 
     [Fact]

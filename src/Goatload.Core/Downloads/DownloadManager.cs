@@ -1011,17 +1011,26 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         return unique == name ? dir : Path.Combine(dir, unique);
     }
 
-    /// <summary>Gives an existing record back to aria2, which continues from the file's .aria2 control file.</summary>
+    /// <summary>
+    /// Gives an existing record back to aria2, which continues from the file's .aria2 control file. A file at its path
+    /// without one is never deleted (it may be Chris's own): a row that was running and whose file has its full size
+    /// finished just before Goatload closed (aria2 drops the control file when done); any other starts over under a
+    /// new name. Torrents: aria2 checks pieces itself.
+    /// </summary>
     private async Task<DownloadRecord> ReAddAsync(DownloadRecord r, bool pause)
     {
-        // Torrents: aria2 checks pieces itself; never delete their data.
         if (r.Kind != DownloadKind.Torrent && File.Exists(r.FullPath) && !File.Exists(r.FullPath + ".aria2"))
         {
-            // Killed before aria2 wrote its control file: nothing says which segments of the (sparse,
-            // preallocated) file are real, so start over rather than trust it as a prefix.
-            await DeleteWithRetryAsync(r.FullPath);
-            r = r with { DoneBytes = 0 };
-            Note(r.Id, "progress record was lost, restarted");
+            // aria2 makes the control file with the file, before any progress shows: running with progress and no
+            // control file means aria2 had finished it.
+            if (r is { Status: DownloadStatus.Downloading, DoneBytes: > 0, TotalBytes: > 0 } && new FileInfo(r.FullPath).Length == r.TotalBytes)
+            {
+                r = r with { Status = DownloadStatus.Finished, DoneBytes = r.TotalBytes.Value, FinishedAt = time.GetUtcNow(), Error = null, Headers = null };
+                store.Update(r);
+                return r;
+            }
+            r = r with { FileName = FileNames.Unique(r.Dir, r.FileName, Reserved(r.Id)), DoneBytes = 0 };
+            Note(r.Id, "a file was already where this one goes: kept it, starting over under a new name");
         }
         store.Update(r);
         await SendToAria2Async(r, pause);
