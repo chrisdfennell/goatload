@@ -89,7 +89,8 @@
                           MouseDoubleClick="List_MouseDoubleClick" KeyDown="List_KeyDown" PreviewKeyDown="List_PreviewKeyDown"
                           ContextMenuOpening="List_ContextMenuOpening">
                     <ListView.ContextMenu>
-                        <ContextMenu>
+                        <!-- A menu lives in its own popup: its bindings read the list's model through PlacementTarget. -->
+                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                             <MenuItem Header="Resume" Tag="{StaticResource IconResume}" Click="Resume_Click" IsEnabled="{Binding CanResume}" />
                             <MenuItem Header="Pause" Tag="{StaticResource IconPause}" Click="Pause_Click" IsEnabled="{Binding CanPause}" />
                             <MenuItem Header="Open folder" Tag="{StaticResource IconFolder}" Click="OpenFolder_Click" />
