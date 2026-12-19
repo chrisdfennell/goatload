@@ -360,8 +360,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             await SendMetadataJobAsync(r);
             return;
         }
-        if (!File.Exists(r.TorrentFile)) throw new FileNotFoundException("The saved .torrent file is gone. Remove this one and add the torrent again.");
-        var bytes = await File.ReadAllBytesAsync(r.TorrentFile);
+        var bytes = await ReadTorrentAsync(r.TorrentFile);
         if (r.Status == DownloadStatus.PickingFiles)
         {
             // Only re-added: the picker reopens when Chris double-clicks the row.
@@ -378,6 +377,10 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         if (r.Status == DownloadStatus.Seeding || r.TotalBytes > 0 && r.DoneBytes >= r.TotalBytes) o["bt-seed-unverified"] = "true";
         Map(r.Id, await aria2.AddTorrentAsync(bytes, o), before);
     }
+
+    private static Task<byte[]> ReadTorrentAsync(string file) => File.Exists(file)
+        ? File.ReadAllBytesAsync(file)
+        : throw new FileNotFoundException("The saved .torrent file is gone. Remove this one and add the torrent again.");
 
     private void Map(long id, string gid, long uploadedBefore)
     {
@@ -586,6 +589,18 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     {
         var r = store.Get(id);
         if (r == null || r.Status is DownloadStatus.Finished or DownloadStatus.PickingFiles) return;
+        if (r is { Kind: DownloadKind.Torrent, TorrentFile: { } file, SelectedFiles: null })
+        {
+            // Failed before its files were picked: back to the picker, never every file into the folder unasked.
+            if (_gidById.Remove(id, out var old))
+            {
+                _idByGid.Remove(old);
+                await RemoveJobAsync(old);
+            }
+            try { await PickingFilesAsync(r, await aria2.AddTorrentAsync(await ReadTorrentAsync(file), PausedIn(r.Dir))); }
+            catch (Exception e) when (e is Aria2Exception or IOException) { store.Update(r with { Status = DownloadStatus.Failed, Error = e.Message }); }
+            return;
+        }
         // A magnet still fetching its metadata stays "Getting info": the poll turns it into the picker.
         r = r with { Status = r is { Kind: DownloadKind.Torrent, TorrentFile: null } ? DownloadStatus.GettingInfo : DownloadStatus.Queued, Error = null };
         if (r.Kind == DownloadKind.Video)
@@ -812,6 +827,8 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
                 else File.Delete(path);
                 return;
             }
+            catch (DirectoryNotFoundException) { return; } // its folder was never made: nothing to delete
+            catch (FileNotFoundException) { return; }
             catch (IOException) when (i < 30) { await Task.Delay(100); }
             catch (UnauthorizedAccessException) when (i < 30) { await Task.Delay(100); }
         }

@@ -352,6 +352,39 @@ public sealed class TorrentFlowTests : IDisposable
         Assert.Empty(_aria.Jobs);
     }
 
+    [Fact]
+    public async Task DeleteWithFiles_JobFolderNeverCreated_NothingLeft()
+    {
+        var dir = Path.Combine(_root, "pick");
+        Directory.CreateDirectory(Path.Combine(dir, "Thing"));
+        var (rec, _) = await _mgr.AddTorrentFileAsync(FakeAria2.Torrent(Hash));
+        await _mgr.StartTorrentAsync(rec.Id, [1], dir, start: true); // into "Thing (2)", which aria2 never made
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var left = await _mgr.DeleteAsync(rec.Id, deleteFiles: true);
+
+        Assert.Empty(left);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), clock.Elapsed.ToString());
+        Assert.Empty(_store.ListAll());
+    }
+
+    [Fact]
+    public async Task Resume_FailedBeforeFilesPicked_BackToPicker()
+    {
+        var id = InsertTorrent(DownloadStatus.Failed, total: 300, uploaded: 0);
+        _store.Update(_store.Get(id)! with { SelectedFiles = null, DoneBytes = 0 });
+
+        await _mgr.ResumeAsync(id);
+
+        var r = _store.Get(id)!;
+        Assert.Equal(DownloadStatus.PickingFiles, r.Status);
+        Assert.Null(r.Error);
+        var job = Assert.Single(_aria.Jobs);
+        Assert.Equal("paused", job.Status);
+        Assert.False(job.Options.ContainsKey("select-file"));
+        Assert.Equal(id, Assert.Single(_picks).Id);
+    }
+
     private long InsertTorrent(DownloadStatus status, long total, long uploaded)
     {
         Directory.CreateDirectory(TorrentsDir);

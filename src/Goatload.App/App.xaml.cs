@@ -44,7 +44,9 @@ public partial class App : Application
         DispatcherUnhandledException += (_, ev) =>
         {
             ev.Handled = true;
-            GoatDialog.Problem(null, "Something went wrong", "Goatload kept running. This is what went wrong:", ev.Exception.Message);
+            // While closing, a stuck invisible process would hold the instance mutex: end it whatever went wrong.
+            if (_quitting) Shutdown();
+            else GoatDialog.Problem(null, "Something went wrong", "Goatload kept running. This is what went wrong:", ev.Exception.Message);
         };
         try
         {
@@ -88,9 +90,10 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            _quitting = true;
             GoatDialog.Problem(null, "Goatload couldn't start", "Close it and start it again. If it keeps happening, this is what went wrong:", ex.Message);
-            await ShutdownEnginesAsync();
-            Shutdown(1);
+            try { await ShutdownEnginesAsync(); }
+            finally { Shutdown(1); }
         }
     }
 
@@ -280,18 +283,31 @@ public partial class App : Application
         _timer?.Stop();
         _updateTimer?.Stop();
         foreach (Window w in Windows) w.Hide();
-        await ShutdownEnginesAsync();
-        Shutdown();
+        try { await ShutdownEnginesAsync(); }
+        finally { Shutdown(); }
     }
 
+    /// <summary>Every step runs even if an earlier one throws; the error still reaches the caller afterwards.</summary>
     private async Task ShutdownEnginesAsync()
     {
-        if (_pipe != null) await _pipe.DisposeAsync();
-        // yt-dlp keeps its .part files; unfinished video jobs start again next time.
-        if (Manager != null) await Manager.StopVideosAsync();
-        // Graceful aria2 shutdown writes the .aria2 control files, so everything resumes next time.
-        if (_aria != null) await _aria.DisposeAsync();
-        _store?.Dispose();
-        Tray?.Dispose();
+        try
+        {
+            if (_pipe != null) await _pipe.DisposeAsync();
+            // yt-dlp keeps its .part files; unfinished video jobs start again next time.
+            if (Manager != null) await Manager.StopVideosAsync();
+        }
+        finally
+        {
+            try
+            {
+                // Graceful aria2 shutdown writes the .aria2 control files, so everything resumes next time.
+                if (_aria != null) await _aria.DisposeAsync();
+            }
+            finally
+            {
+                _store?.Dispose();
+                Tray?.Dispose();
+            }
+        }
     }
 }

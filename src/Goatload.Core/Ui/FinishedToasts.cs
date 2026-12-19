@@ -9,9 +9,12 @@ namespace Goatload.Core.Ui;
 /// </summary>
 public sealed class FinishedToasts(IEnumerable<DownloadRecord> known)
 {
-    private readonly HashSet<long> _done = [.. known.Where(r => Done(r.Status) || r.TotalBytes > 0 && r.DoneBytes >= r.TotalBytes).Select(r => r.Id)];
+    // Keyed with CreatedAt too: SQLite gives a deleted row's id to the next new download.
+    private readonly HashSet<(long, DateTimeOffset)> _done = [.. known.Where(r => Done(r.Status) || r.TotalBytes > 0 && r.DoneBytes >= r.TotalBytes).Select(Key)];
+
+    private static (long, DateTimeOffset) Key(DownloadRecord r) => (r.Id, r.CreatedAt);
 
     private static bool Done(DownloadStatus s) => s is DownloadStatus.Seeding or DownloadStatus.Finished;
 
-    public bool ShouldNotify(DownloadRecord r) => Done(r.Status) && _done.Add(r.Id);
+    public bool ShouldNotify(DownloadRecord r) => Done(r.Status) && _done.Add(Key(r));
 }

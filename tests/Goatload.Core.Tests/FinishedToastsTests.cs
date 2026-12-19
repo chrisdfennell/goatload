@@ -49,4 +49,14 @@ public sealed class FinishedToastsTests
         Assert.True(t.ShouldNotify(Rec(1, DownloadStatus.Seeding, 100)));
         Assert.True(t.ShouldNotify(Rec(2, DownloadStatus.Finished, 100)));
     }
+
+    [Fact]
+    public void ReusedId_NewDownload_StillToasts()
+    {
+        // SQLite hands a deleted row's id to the next insert: a new download with an old id is still new.
+        var t = new FinishedToasts([Rec(5, DownloadStatus.Finished, 100)]);
+        var reused = Rec(5, DownloadStatus.Finished, 100, kind: DownloadKind.File) with { CreatedAt = DateTimeOffset.UnixEpoch.AddDays(1) };
+        Assert.True(t.ShouldNotify(reused));
+        Assert.False(t.ShouldNotify(reused));
+    }
 }
