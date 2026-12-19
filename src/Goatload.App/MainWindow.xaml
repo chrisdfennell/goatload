@@ -74,7 +74,7 @@
                           MouseDoubleClick="List_MouseDoubleClick" KeyDown="List_KeyDown">
                     <ListView.View>
                         <GridView ColumnHeaderContainerStyle="{StaticResource HeaderStyle}">
-                            <GridViewColumn Header="Name" Width="330">
+                            <GridViewColumn Header="Name" Width="270">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate><TextBlock Text="{Binding Record.FileName}" TextTrimming="CharacterEllipsis" Margin="2,0" /></DataTemplate>
                                 </GridViewColumn.CellTemplate>
@@ -103,7 +103,7 @@
                                     <DataTemplate><TextBlock Text="{Binding Eta}" Foreground="{DynamicResource TextDim}" /></DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="Status" Width="200">
+                            <GridViewColumn Header="Status" Width="170">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate><TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextDim}" ToolTip="{Binding Status}" /></DataTemplate>
                                 </GridViewColumn.CellTemplate>

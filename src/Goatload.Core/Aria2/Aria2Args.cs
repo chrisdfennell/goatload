@@ -32,5 +32,6 @@ public static class Aria2Args
         "--max-download-result=1000",
         "--summary-interval=0",
         "--console-log-level=warn",
+        "--show-console-readout=false",
     ];
 }
