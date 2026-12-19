@@ -20,8 +20,9 @@ export function firefoxManifest(manifest, geckoId) {
       gecko: {
         id: geckoId,
         strict_min_version: MIN_VERSION,
-        // Data goes only to the Goatload app on this PC over native messaging, never off the device.
-        data_collection_permissions: { required: ["none"] },
+        // AMO's policy counts data sent to a native app as transmission, even one on this PC: Goatload gets
+        // page and download URLs (browsingActivity), downloads (websiteActivity), cookies and titles (websiteContent).
+        data_collection_permissions: { required: ["browsingActivity", "websiteActivity", "websiteContent"] },
       },
     },
   };
