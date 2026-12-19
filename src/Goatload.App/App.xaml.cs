@@ -53,7 +53,13 @@ public partial class App : Application
     /// <summary>After an unlock: the private catch boxes and pickers the lock hid come back.</summary>
     public void ShowHiddenPrivateWindows()
     {
-        foreach (var w in _hiddenPrivate.ToList()) w.Show();
+        foreach (var w in _hiddenPrivate.ToList())
+        {
+            // A PIN reset forgot its row: the picker must not come back (Close only runs Closed, no manager call).
+            var gone = w is TorrentPickerWindow && _pickers.FirstOrDefault(p => p.Value == w) is { Value: not null } e
+                && Manager.Current.All(s => s.Record.Id != e.Key);
+            if (gone) w.Close(); else w.Show();
+        }
         _hiddenPrivate.Clear();
     }
 
