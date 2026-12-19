@@ -87,7 +87,7 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             Sidebar.SelectedItem = _lastView ?? AllItem;
-            if (_app.PrivateConfig == null) _app.EnsurePrivateSetup(this);
+            if (_app.PrivateConfig == null) _app.EnsurePrivateSetup(this, ask: false);
             else if (PinWindow.Unlock(this, _app.PrivateLock))
             {
                 ShowUnlocked();
@@ -121,7 +121,7 @@ public partial class MainWindow : Window
 
     private async void MarkPrivate_Click(object sender, RoutedEventArgs e)
     {
-        if (Model.Selected is not { Record: { IsPrivate: false } r } || !_app.EnsurePrivateSetup(this)) return;
+        if (Model.Selected is not { Record: { IsPrivate: false } r } || !_app.EnsurePrivateSetup(this, ask: false)) return;
         try { await _app.Manager.MarkPrivateAsync(r.Id, _app.PrivateConfig!.Folder); }
         catch (InvalidOperationException)
         {

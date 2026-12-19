@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Goatload.Core.Aria2;
 using Goatload.Core.Files;
+using Goatload.Core.Private;
 using Goatload.Core.Store;
 using Goatload.Core.Torrents;
 using Goatload.Core.Video;
@@ -56,6 +57,8 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     private readonly Dictionary<string, long> _uploadedBefore = [];
     /// <summary>Raised after the gate is released, so a handler may call back into the manager.</summary>
     private readonly List<(long Id, IReadOnlyList<Aria2File> Files)> _filesNeeded = [];
+    /// <summary>Set inside the gate when a private row was held for its folder; <see cref="PrivateFolderMissing"/> follows once.</summary>
+    private bool _folderMissing;
 
     private string TorrentsDir => torrentsDir ?? Path.Combine(AppPaths.Data, "torrents");
 
@@ -66,6 +69,8 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     public event Action<IReadOnlyList<DownloadSnapshot>>? Changed;
     /// <summary>A torrent's file list is known: open the picker (then StartTorrentAsync or CancelTorrentAsync).</summary>
     public event Action<long, IReadOnlyList<Aria2File>>? FilesNeeded;
+    /// <summary>A private download was held Paused because its folder can't be made (its drive is gone). Names nothing.</summary>
+    public event Action? PrivateFolderMissing;
 
     public IReadOnlyList<DownloadSnapshot> Current => Volatile.Read(ref _current);
     public long TotalSpeedBps => Current.Sum(s => s.SpeedBps);
@@ -105,6 +110,12 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
                 store.Update(r with { Status = DownloadStatus.Finished, FinishedAt = r.FinishedAt ?? time.GetUtcNow() });
                 continue;
             }
+            if (CantReachFolder(r))
+            {
+                // Not handed to aria2: Resume adds it again once the drive is back. One Chris paused himself needs no news.
+                if (r.Status != DownloadStatus.Paused) Hold(r);
+                continue;
+            }
             try { await ReAddAsync(r, pause: r.Status == DownloadStatus.Paused); }
             catch (Exception e) when (e is Aria2Exception or IOException)
             {
@@ -132,7 +143,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         }
         // The cookies were read for this catch's URL, so that is the one aria2 gets.
         r = r with { FinalUrl = finalUrl ?? url, Headers = headers, Status = DownloadStatus.Queued, Error = null };
-        return await ReAddAsync(r, pause: false);
+        return CantReachFolder(r) ? Hold(r) : await ReAddAsync(r, pause: false);
     });
 
     /// <summary>The record's current aria2 gid, if aria2 has it (for the details log).</summary>
@@ -159,9 +170,10 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         }
     }
 
+    /// <summary>A private one whose folder can't be made is stored Paused in that folder (see <see cref="Hold"/>).</summary>
     public Task<DownloadRecord> AddAsync(NewDownload d, bool start) => Locked(async () =>
     {
-        Directory.CreateDirectory(d.Dir);
+        if (!d.IsPrivate) Directory.CreateDirectory(d.Dir);
         var reserved = Reserved();
         var rec = new DownloadRecord
         {
@@ -178,6 +190,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             Headers = d.Headers,
         };
         rec = rec with { Id = store.Insert(rec) };
+        if (CantReachFolder(rec)) return Hold(rec);
         await SendToAria2Async(rec, pause: !start);
         return rec;
     });
@@ -288,6 +301,11 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         };
         store.Update(r);
         if (isPrivate) store.TruncateWal(); // older WAL frames still hold the public name
+        if (CantReachFolder(r, dir))
+        {
+            Hold(r); // its paused job is gone already: Resume adds it again
+            return;
+        }
         try { await SendTorrentAsync(r, pause: !start); }
         catch (Exception e) when (e is Aria2Exception or IOException) { store.Update(r with { Status = DownloadStatus.Failed, Error = e.Message }); }
     });
@@ -426,7 +444,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
 
     public Task<DownloadRecord> AddVideoAsync(VideoRequest r, string fileName, string dir, int? height, bool start, bool isPrivate = false) => Locked(() =>
     {
-        Directory.CreateDirectory(dir);
+        if (!isPrivate) Directory.CreateDirectory(dir);
         var name = FileNames.Sanitize(fileName);
         if (!name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) name += ".mp4";
         var rec = new DownloadRecord
@@ -445,6 +463,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             QualityHeight = height,
         };
         rec = rec with { Id = store.Insert(rec) };
+        if (CantReachFolder(rec)) Hold(rec);
         PumpVideos();
         return Task.FromResult(store.Get(rec.Id)!);
     });
@@ -471,6 +490,11 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         {
             if (_videos.Count >= Math.Max(1, settings().MaxConcurrent)) return;
             if (_videos.ContainsKey(r.Id)) continue;
+            if (CantReachFolder(r))
+            {
+                Hold(r);
+                continue;
+            }
             if (video == null || r.PageUrl == null)
             {
                 store.Update(r with { Status = DownloadStatus.Failed, Error = VideoJobRunner.NotFound });
@@ -600,6 +624,11 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     {
         var r = store.Get(id);
         if (r == null || r.Status is DownloadStatus.Finished or DownloadStatus.PickingFiles) return;
+        if (CantReachFolder(r))
+        {
+            Hold(r);
+            return;
+        }
         if (r is { Kind: DownloadKind.Torrent, TorrentFile: { } file, SelectedFiles: null })
         {
             // Failed before its files were picked: back to the picker, never every file into the folder unasked.
@@ -925,6 +954,36 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     // Until aria2 knows the size it hasn't read the .aria2 control file either, so its 0 means "don't know yet".
     private static long Done(DownloadRecord r, Aria2Status s) => s.TotalLength > 0 ? s.CompletedLength : r.DoneBytes;
 
+    /// <summary>
+    /// A private row's folder (or <paramref name="folder"/>) is made now, hidden when Goatload makes it (a folder Chris
+    /// picked keeps its look); true when it can't be (its drive is gone, the path is unusable). Public rows and torrents
+    /// whose files aren't picked yet (still in the Torrents folder) never need it.
+    /// </summary>
+    private static bool CantReachFolder(DownloadRecord r, string? folder = null)
+    {
+        if (!r.IsPrivate || r is { Kind: DownloadKind.Torrent, SelectedFiles: null }) return false;
+        folder ??= r.Dir;
+        try
+        {
+            if (!Directory.Exists(folder)) PrivateVault.PrepareFolder(folder);
+            return false;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return true; }
+    }
+
+    /// <summary>
+    /// A private download never runs anywhere else: it waits Paused in its own folder until the drive is back, and Chris
+    /// is told (once per call into the manager). The note names nothing. Inside the gate.
+    /// </summary>
+    private DownloadRecord Hold(DownloadRecord r)
+    {
+        r = r with { Status = DownloadStatus.Paused, Error = null };
+        store.Update(r);
+        Note(r.Id, "the private folder can't be reached: paused until it's back");
+        _folderMissing = true;
+        return r;
+    }
+
     /// <summary>Gives an existing record back to aria2, which continues from the file's .aria2 control file.</summary>
     private async Task<DownloadRecord> ReAddAsync(DownloadRecord r, bool pause)
     {
@@ -1035,6 +1094,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         T result;
         IReadOnlyList<DownloadSnapshot> snap;
         List<(long Id, IReadOnlyList<Aria2File> Files)> picks;
+        bool folderMissing;
         await _gate.WaitAsync();
         try
         {
@@ -1045,10 +1105,13 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         {
             picks = [.. _filesNeeded];
             _filesNeeded.Clear();
+            folderMissing = _folderMissing;
+            _folderMissing = false;
             _gate.Release();
         }
         Changed?.Invoke(snap);
         foreach (var (id, files) in picks) FilesNeeded?.Invoke(id, files);
+        if (folderMissing) PrivateFolderMissing?.Invoke();
         return result;
     }
 

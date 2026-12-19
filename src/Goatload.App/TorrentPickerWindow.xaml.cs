@@ -66,17 +66,9 @@ public partial class TorrentPickerWindow : Window
     {
         if (_folderEdited) return;
         _settingText = true;
-        try
-        {
-            FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(Category.Torrents));
-            ErrorText.Visibility = Visibility.Collapsed;
-        }
-        catch (Exception)
-        {
-            FolderBox.Text = ""; // never leave a public folder in the box for a private download
-            ErrorText.Text = App.PrivateFolderUnreachable;
-            ErrorText.Visibility = Visibility.Visible;
-        }
+        FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(Category.Torrents));
+        ErrorText.Text = App.PrivateFolderUnreachable;
+        ErrorText.Visibility = IsPrivate && !Directory.Exists(FolderBox.Text) ? Visibility.Visible : Visibility.Collapsed;
         _settingText = false;
     }
 

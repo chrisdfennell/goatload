@@ -146,16 +146,9 @@ public partial class CatchWindow : Window
     {
         if (_folderEdited || CategoryBox.SelectedItem is not Category c) return;
         _settingText = true;
-        try
-        {
-            FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(c));
-            ErrorText.Visibility = Visibility.Collapsed;
-        }
-        catch (Exception)
-        {
-            FolderBox.Text = ""; // never leave a public folder in the box for a private download
-            ShowError(App.PrivateFolderUnreachable);
-        }
+        FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(c));
+        if (IsPrivate && !Directory.Exists(FolderBox.Text)) ShowError(App.PrivateFolderUnreachable);
+        else ErrorText.Visibility = Visibility.Collapsed;
         _settingText = false;
     }
 

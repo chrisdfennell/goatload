@@ -62,7 +62,11 @@ public sealed class MessageRouter(App app)
         if (settings.ShowCatchBox)
         {
             // Answer at once so the browser cancels its copy; the box opens on the UI thread.
-            _ = app.Dispatcher.InvokeAsync(() => app.ShowCatchBox(req, isPrivate && app.EnsurePrivateSetup()));
+            // Private before private mode is set up: Chris is asked; declined, nothing is added and no box opens.
+            _ = app.Dispatcher.InvokeAsync(() =>
+            {
+                if (!isPrivate || app.EnsurePrivateSetup()) app.ShowCatchBox(req, isPrivate);
+            });
         }
         else await AddSilentlyAsync(isPrivate, p =>
         {
@@ -79,7 +83,10 @@ public sealed class MessageRouter(App app)
         var settings = app.Settings;
         var isPrivate = PrivateRules.DefaultPrivate(asked, Sites, [video!.PageUrl, .. video.Streams.Select(s => s.Url)]);
         if (settings.ShowCatchBox)
-            _ = app.Dispatcher.InvokeAsync(() => app.ShowVideoBox(video, window, isPrivate && app.EnsurePrivateSetup()));
+            _ = app.Dispatcher.InvokeAsync(() =>
+            {
+                if (!isPrivate || app.EnsurePrivateSetup()) app.ShowVideoBox(video, window, isPrivate);
+            });
         else
             await AddSilentlyAsync(isPrivate, p =>
                 app.Manager.AddVideoAsync(video, DownloadManager.DefaultVideoName(video), Dir(p, Category.Video), null, start: true, p));
@@ -92,8 +99,9 @@ public sealed class MessageRouter(App app)
         PrivateRules.TargetDir(isPrivate, app.PrivateConfig?.Folder ?? "", app.Settings.FolderFor(category));
 
     /// <summary>
-    /// With the catch box off the default decides. A private one before private mode is set up opens the setup first:
-    /// that waits for Chris, so the browser is answered at once and the add follows (public if the setup is closed).
+    /// With the catch box off the default decides. A private one before private mode is set up asks Chris first: that
+    /// waits for him, so the browser is answered at once and the add follows, private, or not at all when he declines.
+    /// A private folder that can't be reached doesn't throw: the manager holds the download Paused and says so.
     /// </summary>
     private async Task AddSilentlyAsync(bool isPrivate, Func<bool, Task> add)
     {
@@ -104,7 +112,7 @@ public sealed class MessageRouter(App app)
         }
         _ = app.Dispatcher.InvokeAsync(async () =>
         {
-            try { await add(app.EnsurePrivateSetup()); }
+            try { if (app.EnsurePrivateSetup()) await add(true); }
             catch (Exception) { GoatDialog.Problem(null, "Goatload couldn't add the download", "Try it again from the browser."); }
         });
     }

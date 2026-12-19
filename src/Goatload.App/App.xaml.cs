@@ -31,6 +31,7 @@ public partial class App : Application
     private MainWindow? _main;
     private bool _polling;
     private bool _quitting;
+    private bool _folderDialogOpen;
 
     public App(string[] args)
     {
@@ -71,8 +72,8 @@ public partial class App : Application
     public IReadOnlyList<string> Aria2Output => _aria?.RecentOutput ?? [];
     public bool Quitting => _quitting;
 
-    /// <summary>The boxes' text when the private folder can't be made (its drive is gone); no path on purpose.</summary>
-    public const string PrivateFolderUnreachable = "The private folder can't be reached. Plug its drive in or pick a folder, then try again.";
+    /// <summary>The boxes' note when the private folder isn't there (its drive is gone); no path on purpose.</summary>
+    public const string PrivateFolderUnreachable = "The private folder can't be reached right now. The download will wait, paused, until its drive is back.";
     public PrivateVault Vault { get; } = new(AppPaths.Data);
     /// <summary>Null until private mode is set up (or when the vault can't be read).</summary>
     public PrivateConfig? PrivateConfig { get; private set; }
@@ -110,6 +111,7 @@ public partial class App : Application
             Manager = new DownloadManager(_store, _aria.Client, () => Settings, TimeProvider.System, VideoRunner = NewVideoRunner());
             Manager.Changed += list => Dispatcher.InvokeAsync(() => OnChanged(list));
             Manager.FilesNeeded += (id, files) => Dispatcher.InvokeAsync(() => ShowPicker(id, files));
+            Manager.PrivateFolderMissing += () => Dispatcher.InvokeAsync(ShowPrivateFolderMissing);
             _toasts = new FinishedToasts(_store.ListAll());
 
             Tray = new Tray(this);
@@ -325,6 +327,15 @@ public partial class App : Application
         w.Show();
     }
 
+    /// <summary>A private download is waiting for its folder's drive. One dialog at a time; it names no download.</summary>
+    private void ShowPrivateFolderMissing()
+    {
+        if (_folderDialogOpen || _quitting) return;
+        _folderDialogOpen = true;
+        try { GoatDialog.Problem(null, "The private folder isn't there", "Plug in its drive, then resume the download under Private."); }
+        finally { _folderDialogOpen = false; }
+    }
+
     public async Task PauseAllAsync()
     {
         foreach (var s in Manager.Current.Where(s => s.Record.Status is DownloadStatus.Queued or DownloadStatus.Downloading or DownloadStatus.Joining))
@@ -347,10 +358,16 @@ public partial class App : Application
         PrivateConfig = Vault.Load();
     }
 
-    /// <summary>True when private mode is set up; otherwise runs the setup from the private-folder step first.</summary>
-    public bool EnsurePrivateSetup(Window? owner = null)
+    /// <summary>
+    /// True when private mode is set up. Otherwise asks first (unless <paramref name="ask"/> is false: Chris already
+    /// asked for the setup), then runs the setup from the private-folder step. False: declined or not finished.
+    /// </summary>
+    public bool EnsurePrivateSetup(Window? owner = null, bool ask = true)
     {
         if (PrivateConfig != null) return true;
+        if (ask && GoatDialog.Ask(owner, "Private mode isn't set up", "A private download needs private mode. Set it up now, or cancel.", null,
+                new Choice("Set it up", ChoiceLook.Primary, IsDefault: true), new Choice("Cancel", IsCancel: true)) != 0)
+            return false;
         var w = new SetupWindow(this, 2);
         if (owner is { IsLoaded: true }) w.Owner = owner;
         w.ShowDialog();

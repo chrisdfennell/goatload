@@ -6,11 +6,10 @@ public static class PrivateRules
     public static bool DefaultPrivate(bool explicitPrivate, IReadOnlyList<string> sites, params Uri?[] urls) =>
         explicitPrivate || PrivateSites.AnyMatches(sites, urls);
 
-    /// <summary>Private files go straight into the private folder (no category subfolders), made and hidden first.</summary>
-    public static string TargetDir(bool isPrivate, string privateFolder, string categoryFolder)
-    {
-        if (!isPrivate) return categoryFolder;
-        PrivateVault.PrepareFolder(privateFolder);
-        return privateFolder;
-    }
+    /// <summary>
+    /// Private files go straight into the private folder (no category subfolders), even when it can't be reached:
+    /// the manager makes it, or holds the download Paused until it can.
+    /// </summary>
+    public static string TargetDir(bool isPrivate, string privateFolder, string categoryFolder) =>
+        isPrivate ? privateFolder : categoryFolder;
 }

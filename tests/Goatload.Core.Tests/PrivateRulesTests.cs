@@ -27,7 +27,6 @@ public sealed class PrivateRulesTests
             var vault = Path.Combine(root, "vault");
             var category = Path.Combine(root, "dl", "Video");
             Assert.Equal(vault, PrivateRules.TargetDir(true, vault, category));
-            Assert.True(File.GetAttributes(vault).HasFlag(FileAttributes.Hidden)); // prepared first
             Assert.Equal(category, PrivateRules.TargetDir(false, vault, category));
         }
         finally { Directory.Delete(root, true); }

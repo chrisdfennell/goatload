@@ -47,8 +47,8 @@ public partial class AddUrlWindow : Window
         ErrorText.Visibility = Visibility.Collapsed;
         if (IsPrivate && FolderBox.Text.Length == 0)
         {
-            try { FolderBox.Text = PrivateRules.TargetDir(true, privateFolder!, ""); }
-            catch (Exception) { ShowError(App.PrivateFolderUnreachable); }
+            FolderBox.Text = PrivateRules.TargetDir(true, privateFolder!, "");
+            if (!Directory.Exists(FolderBox.Text)) ShowError(App.PrivateFolderUnreachable);
         }
         else if (!IsPrivate && FolderBox.Text == privateFolder) FolderBox.Text = "";
     }
