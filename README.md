@@ -80,6 +80,14 @@ This keeps private downloads off the screen when someone walks past. It isn't me
 
 Compressed, Documents, Music, Programs, Video, Torrents and Other, each with its own folder under `Downloads\Goatload` that you can change. Views for All, Downloading, Finished, Seeding and Failed.
 
+**Select several at once**
+
+Every row has a checkbox, and the one in the header checks the whole view. Ctrl+click, Shift+click and Ctrl+A work too. Resume, Pause, Delete, Mark private and Open folder act on everything selected, and Delete asks once.
+
+**Runs from a terminal**
+
+Every button has a command: `goatload add <link>`, `goatload list`, `goatload pause 3 4 7`, `goatload settings set ...` and the rest, each with `--help` and `--json`. The installer puts `goatload` on your PATH. `goatload mcp` runs an MCP server, so an AI assistant can drive Goatload for you; private downloads stay invisible to it. The commands and the setup for each assistant are on [goatload.win/ai](https://goatload.win/ai/).
+
 **Sits in the tray**
 
 Close the window and Goatload keeps working from the tray, with the total speed in the tooltip. Double-click the icon to bring the window back. It can start with Windows. It comes in two themes: Dusk, the dark one up top, and Hayloft for daylight.
@@ -98,7 +106,7 @@ It needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dot
 
 **Getting the installer**
 
-- **Releases:** there isn't one yet. When there is, `Goatload-Setup-<version>.exe` will be on the [Releases page](https://github.com/chrisdfennell/goatload/releases).
+- **Releases:** download `Goatload-Setup-1.0.0.exe` from the [latest release](https://github.com/chrisdfennell/goatload/releases/latest). It isn't code-signed yet, so Windows SmartScreen may stop it the first time: choose **More info**, then **Run anyway**.
 - **Latest build:** every push to `main` builds the installer. Open the newest green run of the [Build workflow on main](https://github.com/chrisdfennell/goatload/actions/workflows/build.yml?query=branch%3Amain), and download the `goatload-<commit>` artifact at the bottom (you need to be signed in to GitHub). It holds `Goatload-Setup-<version>.exe` and the extension zips. Artifacts are kept for 30 days.
 - **Build it yourself:** see [below](#build-it-yourself).
 
