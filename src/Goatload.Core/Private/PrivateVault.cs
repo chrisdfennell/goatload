@@ -1,0 +1,43 @@
+using System.Text.Json;
+using Goatload.Core.Store;
+
+namespace Goatload.Core.Private;
+
+public sealed record PrivateConfig(PinHash Pin, string Folder, List<string> Sites);
+
+public sealed class PrivateVault(string dataDir)
+{
+    private const string Purpose = "Goatload.private";
+    private string FilePath => Path.Combine(dataDir, "private.bin");
+
+    public bool Exists => File.Exists(FilePath);
+
+    public PrivateConfig? Load() =>
+        Exists ? JsonSerializer.Deserialize<PrivateConfig>(Secrets.Unprotect(File.ReadAllBytes(FilePath), Purpose)) : null;
+
+    public void Save(PrivateConfig c)
+    {
+        Directory.CreateDirectory(dataDir);
+        var tmp = FilePath + ".tmp";
+        File.WriteAllBytes(tmp, Secrets.Protect(JsonSerializer.SerializeToUtf8Bytes(c), Purpose));
+        File.Move(tmp, FilePath, overwrite: true);
+    }
+
+    public static void PrepareFolder(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        File.SetAttributes(folder, File.GetAttributes(folder) | FileAttributes.Hidden);
+    }
+}
+
+public static class PrivateFolderCheck
+{
+    /// <summary>Pure path comparison: true unless <paramref name="folder"/> is the downloads folder or inside it.</summary>
+    public static bool IsOutside(string folder, string downloadsDir)
+    {
+        var f = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var d = Path.TrimEndingDirectorySeparator(Path.GetFullPath(downloadsDir));
+        return !(f.Equals(d, StringComparison.OrdinalIgnoreCase)
+            || f.StartsWith(d + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+    }
+}
