@@ -271,7 +271,7 @@ public partial class App : Application
                 ShowMain();
                 // Only a row the current view shows: Rows also holds hidden (private) ones.
                 var row = _main!.Model.Rows.FirstOrDefault(r => r.Id == result.Record.Id);
-                if (row != null && _main.Model.IsVisible(row)) _main.Model.Selected = row;
+                if (row != null && _main.Model.IsVisible(row)) _main.SelectOnly(row);
             }
             else if (kind == ArgKind.Magnet) ShowMain();
         }

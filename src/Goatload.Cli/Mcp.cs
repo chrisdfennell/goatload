@@ -47,12 +47,13 @@ internal static class Mcp
                     ArgType.Int => "integer",
                     ArgType.Number => "number",
                     ArgType.Bool => "boolean",
-                    ArgType.List => "array",
+                    ArgType.List or ArgType.IntList => "array",
                     _ => "string",
                 },
                 ["description"] = a.Help,
             };
             if (a.Type == ArgType.List) p["items"] = new JsonObject { ["type"] = "string" };
+            if (a.Type == ArgType.IntList) p["items"] = new JsonObject { ["type"] = "integer" };
             if (a.Choices != null) p["enum"] = new JsonArray([.. a.Choices.Select(x => (JsonNode)x)]);
             props[a.Name] = p;
         }

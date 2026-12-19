@@ -22,6 +22,7 @@ public sealed class UiCoverageTests
         ["MainWindow:Open_Click"] = "open",
         ["MainWindow:List_MouseDoubleClick"] = "open",
         ["MainWindow:OpenFolder_Click"] = "open-folder",
+        ["MainWindow:SelectAll_Click"] = WindowOnly, // selecting rows; the commands take several ids instead
         ["AddUrlWindow:Start_Click"] = "add",
         ["AddUrlWindow:Later_Click"] = "add",
         ["AddUrlWindow:PrivateBox_Click"] = "add",

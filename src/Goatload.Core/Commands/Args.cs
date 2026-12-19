@@ -22,6 +22,7 @@ public sealed class ParsedArgs(Dictionary<string, object> values)
     public double? Number(string name) => values.TryGetValue(name, out var v) ? (double)v : null;
     public bool Flag(string name) => values.TryGetValue(name, out var v) && (bool)v;
     public IReadOnlyList<string> List(string name) => values.TryGetValue(name, out var v) ? (List<string>)v : [];
+    public IReadOnlyList<long> Ints(string name) => values.TryGetValue(name, out var v) ? (List<long>)v : [];
     public bool Has(string name) => values.ContainsKey(name);
 }
 
@@ -50,7 +51,7 @@ public static class Args
                     continue;
                 }
                 var value = inline ?? (i + 1 < argv.Count ? argv[++i] : throw Usage(c, $"--{name} needs a value."));
-                if (a.Type == ArgType.List)
+                if (a.Type is ArgType.List or ArgType.IntList)
                 {
                     var list = o[a.Name] as JsonArray ?? [];
                     foreach (var part in a.Commas ? SplitList(value) : [value]) list.Add(part);
@@ -61,7 +62,7 @@ public static class Args
             }
             if (next >= positionals.Count) throw Usage(c, $"Didn't expect \"{w}\".");
             var p = positionals[next];
-            if (p.Type == ArgType.List)
+            if (p.Type is ArgType.List or ArgType.IntList)
             {
                 var list = o[p.Name] as JsonArray ?? [];
                 list.Add(w);
@@ -103,7 +104,7 @@ public static class Args
             }
         }
         foreach (var a in c.Args.Where(a => a.Required))
-            if (!values.TryGetValue(a.Name, out var v) || v is List<string> { Count: 0 })
+            if (!values.TryGetValue(a.Name, out var v) || v is System.Collections.ICollection { Count: 0 })
                 throw Usage(c, $"{c.Name} needs {(a.Positional ? $"<{a.Name}>" : "--" + a.Name)}.");
         return new ParsedArgs(values);
     }
@@ -128,6 +129,22 @@ public static class Args
                     JsonValueKind.String when Bool(v.GetString()!) is { } b => b,
                     _ => throw Usage(c, $"{a.Name} is true or false."),
                 };
+            case ArgType.IntList:
+                // A bare number too: callers from before it took several ids send {"id": 3}.
+                var raw = v.ValueKind switch
+                {
+                    JsonValueKind.Array => v.EnumerateArray().SelectMany(x => x.ValueKind switch
+                    {
+                        JsonValueKind.Number => [x.GetRawText()],
+                        JsonValueKind.String => SplitList(x.GetString()!),
+                        _ => throw Usage(c, $"{a.Name} is a list of whole numbers."),
+                    }),
+                    JsonValueKind.Number => [v.GetRawText()],
+                    JsonValueKind.String => SplitList(v.GetString()!),
+                    _ => throw Usage(c, $"{a.Name} is a list of whole numbers."),
+                };
+                return raw.Select(s => long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id
+                    : throw Usage(c, $"{a.Name} must be whole numbers.")).ToList();
             case ArgType.List:
                 IEnumerable<string> Split(string s) => a.Commas ? SplitList(s) : [s];
                 var items = v.ValueKind switch
@@ -168,7 +185,7 @@ public static class Args
         var sb = new StringBuilder("goatload ").Append(c.Name);
         foreach (var a in c.Args.Where(a => a.Positional))
         {
-            var w = $"<{a.Name}>" + (a.Type == ArgType.List ? "..." : "");
+            var w = $"<{a.Name}>" + (a.Type is ArgType.List or ArgType.IntList ? "..." : "");
             sb.Append(' ').Append(a.Required ? w : $"[{w}]");
         }
         foreach (var a in c.Args.Where(a => !a.Positional))
@@ -178,7 +195,7 @@ public static class Args
 
     public static string Hint(Arg a) => a.Hint ?? a.Type switch
     {
-        ArgType.Int or ArgType.Number => "n",
+        ArgType.Int or ArgType.Number or ArgType.IntList => "n",
         ArgType.List => "list",
         _ => a.Choices != null ? a.Name : "text",
     };

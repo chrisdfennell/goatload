@@ -84,6 +84,26 @@ public sealed class CommandRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task Pause_resume_and_remove_take_several_ids()
+    {
+        var ids = Ids(await Ok("add", new { url = new[] { "https://files.test/a.zip", "https://files.test/b.zip", "https://files.test/c.zip" }, later = true }));
+
+        Assert.Contains($"{ids[0]}, {ids[1]} and {ids[2]}", (await Ok("resume", new { id = ids }))["message"]!.GetValue<string>());
+        Assert.All(ids, id => Assert.Equal(DownloadStatus.Queued, _host.Store.Get(id)!.Status));
+        await Ok("pause", new { id = new[] { ids[0], ids[2] } });
+        Assert.Equal([DownloadStatus.Paused, DownloadStatus.Queued, DownloadStatus.Paused], ids.Select(id => _host.Store.Get(id)!.Status));
+
+        // One missing id and nothing is done.
+        Assert.Equal(4, (await Run("remove", new { id = new[] { ids[0], 99 } })).Code);
+        Assert.NotNull(_host.Store.Get(ids[0]));
+
+        await Ok("remove", new { id = new[] { ids[0], ids[1] } });
+        Assert.Null(_host.Store.Get(ids[0]));
+        Assert.Null(_host.Store.Get(ids[1]));
+        Assert.NotNull(_host.Store.Get(ids[2]));
+    }
+
+    [Fact]
     public async Task Add_checks_links_and_folders()
     {
         Assert.Equal(2, (await Run("add", new { url = new[] { "file:///c:/x" } })).Code);
