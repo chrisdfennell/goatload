@@ -3,9 +3,11 @@ import { createBypass } from "./lib/bypass.js";
 import { DEFAULT_RULES } from "./lib/rules.js";
 import { classify, sizeFrom } from "./lib/sniff.js";
 import { createTabStore } from "./lib/tabstore.js";
+import { buildVideoMessage, cookieUrls } from "./lib/video-message.js";
 
 const HOST = "com.goatload.host";
 const MENU_ID = "goatload-download";
+const VIDEO_MENU_ID = "goatload-video";
 const bypass = createBypass();
 
 const getRules = async () => (await chrome.storage.local.get("rules")).rules ?? DEFAULT_RULES;
@@ -59,12 +61,48 @@ chrome.webRequest.onHeadersReceived.addListener((d) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => streams.clear(tabId));
 
-chrome.runtime.onMessage.addListener((msg, sender) => {
+async function allCookies(urls) {
+  const lists = await Promise.all(urls.map((url) => chrome.cookies.getAll({ url }).catch(() => [])));
+  return lists.flat();
+}
+
+/** Sends the tab's video to Goatload. clicked: a stored stream URL or an extra stream object to put first. */
+async function grabVideo(tabId, { clicked = null, isPrivate = false } = {}) {
+  const tab = await chrome.tabs.get(tabId);
+  if (!/^https?:/i.test(tab.url || "")) return false;
+  const list = await streams.list(tabId);
+  const all = clicked && typeof clicked === "object" ? [clicked, ...list] : list;
+  const [cookies, window] = await Promise.all([allCookies(cookieUrls(tab.url, all)), getWindow()]);
+  try {
+    const reply = await sendNative(buildVideoMessage({
+      pageUrl: tab.url, title: tab.title, streams: list, cookies, userAgent: navigator.userAgent, window, private: isPrivate, clicked,
+    }));
+    return reply?.accepted === true;
+  } catch {
+    return false; // Goatload not installed or not running
+  }
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return;
   if (msg?.type === "bypass" && typeof msg.url === "string") bypass.add(msg.url);
   if (msg?.type === "sawVideo" && typeof msg.url === "string" && sender.tab?.id >= 0) {
     // A <video src> that is itself a playlist counts as that kind; anything else is a direct file.
     noteStream(sender.tab.id, { url: msg.url, kind: classify(msg.url, "") ?? "file", size: null });
+  }
+  if (msg?.type === "grabVideo" && sender.tab?.id >= 0) {
+    // The button over a playing video: that video's src goes first when it's a real URL.
+    const src = typeof msg.src === "string" && /^https?:/i.test(msg.src) ? msg.src : null;
+    grabVideo(sender.tab.id, { clicked: src && { url: src, kind: classify(src, "") ?? "file", size: null } }).then(sendResponse);
+    return true;
+  }
+  if (msg?.type === "popupList" && Number.isInteger(msg.tabId)) {
+    streams.list(msg.tabId).then(sendResponse);
+    return true;
+  }
+  if (msg?.type === "popupGrab" && Number.isInteger(msg.tabId)) {
+    grabVideo(msg.tabId, { clicked: typeof msg.url === "string" ? msg.url : null }).then(sendResponse);
+    return true;
   }
 });
 
@@ -78,11 +116,17 @@ async function hello() {
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({ id: MENU_ID, title: "Download with Goatload", contexts: ["link", "image"] });
+  chrome.contextMenus.create({ id: VIDEO_MENU_ID, title: "Download with Goatload", contexts: ["video", "page"] });
   hello();
 });
 chrome.runtime.onStartup.addListener(hello);
 
-chrome.contextMenus.onClicked.addListener(async (info) => {
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === VIDEO_MENU_ID && tab?.id >= 0) {
+    const src = info.mediaType === "video" && /^https?:/i.test(info.srcUrl || "") ? info.srcUrl : null;
+    await grabVideo(tab.id, { clicked: src && { url: src, kind: classify(src, "") ?? "file", size: null } });
+    return;
+  }
   if (info.menuItemId !== MENU_ID) return;
   const url = info.linkUrl || info.srcUrl;
   if (!url) return;
