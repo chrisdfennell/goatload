@@ -14,4 +14,8 @@ public static class Views
         "Failed" => r.Status is DownloadStatus.Failed or DownloadStatus.Expired,
         _ => Enum.TryParse<Category>(view, out var c) && Enum.IsDefined(c) && r.Category == c,
     };
+
+    /// <summary>The list's gate: private records show only in "Private" while unlocked, public ones never there.</summary>
+    public static bool Visible(DownloadRecord r, string view, bool unlocked) =>
+        r.IsPrivate ? view == "Private" && unlocked : view != "Private" && Matches(r, view);
 }
