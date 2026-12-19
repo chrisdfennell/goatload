@@ -24,10 +24,24 @@ public sealed class NativeHostTests
     [Fact]
     public async Task NativeHost_ForwardsAndReplies()
     {
-        var stdin = await Frames("{\"n\":1}", "{\"n\":2}");
+        var stdin = await Frames("{\"type\":\"hello\"}", "{\"type\":\"catch\",\"n\":2}", "{\"type\":\"video\"}");
         var stdout = new MemoryStream();
         await NativeHost.RunAsync(stdin, stdout, m => Task.FromResult<byte[]?>(Encoding.UTF8.GetBytes("re:" + Encoding.UTF8.GetString(m))));
-        Assert.Equal(["re:{\"n\":1}", "re:{\"n\":2}"], await ReadAll(stdout));
+        Assert.Equal(["re:{\"type\":\"hello\"}", "re:{\"type\":\"catch\",\"n\":2}", "re:{\"type\":\"video\"}"], await ReadAll(stdout));
+    }
+
+    [Theory]
+    [InlineData("{\"type\":\"quit\"}")]
+    [InlineData("{\"type\":\"args\",\"args\":[\"--quit\"]}")]
+    [InlineData("{\"n\":1}")]
+    [InlineData("not json")]
+    public async Task NativeHost_OnlyBrowserTypes_AreForwarded(string msg)
+    {
+        var forwarded = 0;
+        var stdout = new MemoryStream();
+        await NativeHost.RunAsync(await Frames(msg), stdout, _ => { forwarded++; return Task.FromResult<byte[]?>([]); });
+        Assert.Equal(0, forwarded);
+        Assert.Equal(["{\"ok\":false,\"error\":\"not-allowed\"}"], await ReadAll(stdout));
     }
 
     [Fact]
