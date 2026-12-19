@@ -1,0 +1,161 @@
+; Per-user Goatload installer. Built by scripts/build-installer.ps1, which passes /DVersion=<x.y.z>.
+#ifndef Version
+  #error Pass /DVersion=<x.y.z> (scripts/build-installer.ps1 does)
+#endif
+
+[Setup]
+AppId={{8C40E117-5240-4868-BACC-18196BB0E776}
+AppName=Goatload
+AppVersion={#Version}
+VersionInfoVersion={#Version}
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+DefaultDirName={localappdata}\Programs\Goatload
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+WizardStyle=modern
+SetupIconFile=..\src\Goatload.App\goatload.ico
+UninstallDisplayIcon={app}\Goatload.exe
+Compression=lzma2/ultra64
+SolidCompression=yes
+OutputDir=..\artifacts
+OutputBaseFilename=Goatload-Setup-{#Version}
+
+[Tasks]
+Name: "autostart"; Description: "Start Goatload with Windows"
+Name: "handlers"; Description: "Open magnet links and .torrent files with Goatload"
+
+[InstallDelete]
+; The unpacked extension is replaced whole, as install-local.ps1 does, so no stale file survives an upgrade.
+Type: filesandordirs; Name: "{app}\extension"
+
+[Files]
+Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Same layout as install-local.ps1: ToolPaths searches {app}\tools, and YtDlpUpdate.IsOurs treats it as ours.
+Source: "..\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\extension\*"; DestDir: "{app}\extension"; Excludes: "\test,\scripts,\package.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{userprograms}\Goatload"; Filename: "{app}\Goatload.exe"; WorkingDir: "{app}"; Comment: "Goatload download manager"
+
+[Run]
+; --setup runs in [Code] (CurStepChanged) so a failed registration is reported, not swallowed.
+Filename: "{app}\Goatload.exe"; Parameters: "--tray"; Description: "Start Goatload"; Flags: nowait postinstall
+
+[UninstallRun]
+Filename: "{app}\Goatload.exe"; Parameters: "--quit"; Flags: runhidden; RunOnceId: "QuitGoatload"
+Filename: "{app}\Goatload.exe"; Parameters: "--uninstall-cleanup"; Flags: runhidden; RunOnceId: "CleanupGoatload"
+
+[UninstallDelete]
+; yt-dlp updates itself in place and can leave files Setup never installed.
+Type: filesandordirs; Name: "{app}\tools"
+
+[Code]
+const
+  RuntimeKey = 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App';
+
+function HasDesktopRuntime10(RootKey: Integer): Boolean;
+var
+  Names: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  if RegGetValueNames(RootKey, RuntimeKey, Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if Copy(Names[I], 1, 3) = '10.' then
+        Result := True;
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  // The .NET installer writes this key in the 32-bit view; check both views and the per-user one.
+  Result := HasDesktopRuntime10(HKLM32) or HasDesktopRuntime10(HKLM64) or HasDesktopRuntime10(HKCU);
+  if not Result then
+    SuppressibleMsgBox('Goatload needs the .NET 10 Desktop Runtime: https://dotnet.microsoft.com/download/dotnet/10.0',
+      mbCriticalError, MB_OK, IDOK);
+end;
+
+// True while a Goatload.exe or aria2c.exe started from Dir (or below it) is running.
+function RunningFrom(const Dir: String): Boolean;
+var
+  Locator, Wmi, Procs, P: Variant;
+  I: Integer;
+  Prefix, Path: String;
+begin
+  Result := False;
+  Prefix := Lowercase(AddBackslash(Dir));
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Wmi := Locator.ConnectServer('.', 'root\CIMV2');
+    Procs := Wmi.ExecQuery('SELECT ExecutablePath FROM Win32_Process WHERE Name = ''Goatload.exe'' OR Name = ''aria2c.exe''');
+    for I := 0 to Procs.Count - 1 do
+    begin
+      P := Procs.ItemIndex(I);
+      if not VarIsNull(P.ExecutablePath) then
+      begin
+        Path := P.ExecutablePath;
+        if Pos(Prefix, Lowercase(Path)) = 1 then
+          Result := True;
+      end;
+    end;
+  except
+    Log('Process check failed: ' + GetExceptionMessage);
+  end;
+end;
+
+// Asks a running Goatload to quit (aria2 keeps its .aria2 files) and waits up to 15 s for it and its aria2c to exit.
+function QuitGoatload(): Boolean;
+var
+  Exe: String;
+  Code, I: Integer;
+begin
+  Exe := ExpandConstant('{app}\Goatload.exe');
+  if FileExists(Exe) then
+    Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  for I := 1 to 30 do
+  begin
+    if not RunningFrom(ExpandConstant('{app}')) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    Sleep(500);
+  end;
+  Result := not RunningFrom(ExpandConstant('{app}'));
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not QuitGoatload() then
+    Result := 'Goatload is still running. Quit it from its tray icon, then run Setup again.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Params: String;
+  Code: Integer;
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  Params := '--setup';
+  if WizardIsTaskSelected('autostart') then
+    Params := Params + ' --autostart';
+  if WizardIsTaskSelected('handlers') then
+    Params := Params + ' --handlers';
+  if not Exec(ExpandConstant('{app}\Goatload.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    SuppressibleMsgBox('Goatload was installed, but it could not register itself with Edge and Windows (exit code ' +
+      IntToStr(Code) + '). Run Setup again to retry.', mbError, MB_OK, IDOK);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  // Before [UninstallRun] and the file removal: files still in use would be left behind.
+  if CurUninstallStep = usUninstall then
+    QuitGoatload();
+  if CurUninstallStep = usPostUninstall then
+    if SuppressibleMsgBox('Also delete Goatload''s download list and settings? Downloaded files are never touched.',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+      DelTree(ExpandConstant('{localappdata}\Goatload'), True, True, True);
+end;
