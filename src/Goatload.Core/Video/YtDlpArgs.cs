@@ -9,7 +9,8 @@ public static class YtDlpArgs
         var sort = s.Height is int h ? $"res:{h},vcodec:h264,acodec:aac" : "res,vcodec:h264,acodec:aac";
         var a = new List<string>
         {
-            "--newline", "--no-colors", "--no-playlist", "--no-mtime",
+            // A user's own yt-dlp config must never leak in (same reason as aria2's --no-conf).
+            "--ignore-config", "--newline", "--no-colors", "--no-playlist", "--no-mtime",
             "--progress-template", "download:" + ProgressPrefix + "%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(info.format_id)s",
             "-f", "bv*+ba/b", "-S", sort,
             // Join and remux only; never re-encode.
@@ -29,7 +30,7 @@ public static class YtDlpArgs
 
     public static IReadOnlyList<string> Probe(Uri target, Uri? referer, string? userAgent, string? cookieFile)
     {
-        var a = new List<string> { "-J", "--no-playlist", "--no-colors" };
+        var a = new List<string> { "--ignore-config", "-J", "--no-playlist", "--no-colors" };
         Identity(a, referer, userAgent, cookieFile);
         a.AddRange(["--", target.AbsoluteUri]);
         return a;

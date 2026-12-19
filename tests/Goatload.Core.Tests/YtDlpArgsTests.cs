@@ -13,7 +13,7 @@ public sealed class YtDlpArgsTests
         var a = YtDlpArgs.Build(Spec());
         Assert.Equal(new[]
         {
-            "--newline", "--no-colors", "--no-playlist", "--no-mtime",
+            "--ignore-config", "--newline", "--no-colors", "--no-playlist", "--no-mtime",
             "--progress-template", "download:GL|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(info.format_id)s",
             "-f", "bv*+ba/b", "-S", "res,vcodec:h264,acodec:aac",
             "--merge-output-format", "mp4", "--remux-video", "mp4", "--concurrent-fragments", "8", "--fixup", "force",
@@ -75,6 +75,7 @@ public sealed class YtDlpArgsTests
     {
         var a = YtDlpArgs.Probe(new Uri("https://media.test/p"), new Uri("https://page.test/"), "UA/1", "c.txt");
         Assert.Contains("-J", a);
+        Assert.Contains("--ignore-config", a);
         Assert.Contains("--no-playlist", a);
         Assert.Contains("--referer", a);
         Assert.Equal("https://media.test/p", a[^1]);

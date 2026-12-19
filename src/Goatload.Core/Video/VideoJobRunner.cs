@@ -81,8 +81,6 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
     {
         IReadOnlyList<QualityOption> best = [YtDlpFormats.Best];
         if (!File.Exists(ytDlpPath)) return best;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
         var cookies = WriteCookies(r.Cookies);
         try
         {
@@ -91,11 +89,13 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
             if (unsupported && stream != null) (json, _) = await ProbeOneAsync(stream.Url, r.PageUrl);
             return json == null ? best : YtDlpFormats.Parse(json);
         }
-        catch (OperationCanceledException) { return best; }
         finally { Delete(cookies); }
 
         async Task<(string? Json, bool Unsupported)> ProbeOneAsync(Uri target, Uri? referer)
         {
+            // 20 s per yt-dlp run, not for both: page plus stream fallback can need two slow starts.
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(20));
             var tracker = new VideoProgressTracker();
             var stdout = new StringBuilder();
             var exit = await ExecAsync(YtDlpArgs.Probe(target, referer, r.UserAgent, cookies),
