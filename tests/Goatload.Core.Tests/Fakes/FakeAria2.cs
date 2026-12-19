@@ -28,6 +28,8 @@ public sealed class FakeAria2 : IAria2
     public List<string> Removed { get; } = [];
     public string TorrentName { get; set; } = "Thing";
     public bool RefuseHeldHashes { get; set; }
+    /// <summary>AddUriAsync throws, like aria2 refusing a job (or gone mid-call).</summary>
+    public bool RefuseUris { get; set; }
     public IReadOnlyList<Aria2File> Files { get; set; } = [new(1, "a.bin", 100, 0, true), new(2, "b.bin", 200, 0, true)];
 
     public static byte[] Torrent(string hash) => Encoding.ASCII.GetBytes("d4:hash40:" + hash + "e");
@@ -46,6 +48,7 @@ public sealed class FakeAria2 : IAria2
 
     public Task<string> AddUriAsync(IReadOnlyList<string> uris, IReadOnlyDictionary<string, object> options)
     {
+        if (RefuseUris) throw new Aria2Exception(1, "refused");
         var j = new Job { Gid = NextGid(), Uris = uris };
         foreach (var (k, v) in options) j.Options[k] = v;
         Jobs.Add(j);

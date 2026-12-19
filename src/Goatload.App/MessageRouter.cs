@@ -108,7 +108,13 @@ public sealed class MessageRouter(App app)
     {
         if (!isPrivate || app.PrivateConfig != null)
         {
-            await add(isPrivate);
+            // A public one that fails goes back to the browser (the error reply); a private one never may, so it's
+            // answered as taken and Chris is told.
+            try { await add(isPrivate); }
+            catch (Exception) when (isPrivate)
+            {
+                _ = app.Dispatcher.InvokeAsync(() => GoatDialog.Problem(null, "Goatload couldn't add the download", "Try it again from the browser."));
+            }
             return;
         }
         _ = app.Dispatcher.InvokeAsync(async () =>

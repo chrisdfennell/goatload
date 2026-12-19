@@ -193,7 +193,12 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         };
         rec = rec with { Id = store.Insert(rec) };
         if (CantReachFolder(rec)) return Hold(rec, neverSent: true);
-        await SendToAria2Async(rec, pause: !start);
+        try { await SendToAria2Async(rec, pause: !start); }
+        catch (Aria2Exception)
+        {
+            store.Delete(rec.Id); // never a row aria2 doesn't know: the caller's retry would add another
+            throw;
+        }
         return rec;
     });
 

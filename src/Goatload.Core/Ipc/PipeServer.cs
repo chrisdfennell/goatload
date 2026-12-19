@@ -36,10 +36,17 @@ public sealed class PipeServer(string name, Func<byte[], Task<byte[]>> handle) :
                 // Stopping cancels the wait for the next request, never a reply already being written
                 // (a "quit" request stops the server and must still get its answer).
                 while (await Framing.ReadAsync(pipe, ct) is { } msg)
-                    await Framing.WriteAsync(pipe, await handle(msg), CancellationToken.None);
+                    await Framing.WriteAsync(pipe, await AnswerAsync(msg), CancellationToken.None);
             }
             catch (Exception e) when (e is InvalidDataException or IOException or OperationCanceledException or ObjectDisposedException) { }
         }
+    }
+
+    /// <summary>A handler that throws still answers: a dropped pipe makes the native host send the request again.</summary>
+    private async Task<byte[]> AnswerAsync(byte[] msg)
+    {
+        try { return await handle(msg); }
+        catch (Exception) { return Messages.Error("failed"); }
     }
 
     public async ValueTask DisposeAsync()

@@ -188,6 +188,25 @@ public sealed class WholeBranchReviewTests : IDisposable
         Assert.False(Directory.Exists(work));
     }
 
+    // Finding 6: a job aria2 refuses leaves no row behind (the native host's retries would each add one).
+
+    [Fact]
+    public async Task Add_Aria2Refuses_NoRowLeft()
+    {
+        _aria.RefuseUris = true;
+
+        await Assert.ThrowsAsync<Aria2.Aria2Exception>(() =>
+            _mgr.AddAsync(new NewDownload("https://example.com/a.zip", null, null, "a.zip", Dl, Category.Compressed, null), start: true));
+
+        Assert.Empty(_store.ListAll());
+    }
+
+    /// <summary>Source guard: a private add that fails is answered as taken, so the browser never keeps its copy.</summary>
+    [Fact]
+    public void Router_PrivateAddFails_NeverHandedBackToTheBrowser() =>
+        Assert.Contains("catch (Exception) when (isPrivate)",
+            File.ReadAllText(Path.Combine(RepoRoot(), "src", "Goatload.App", "MessageRouter.cs")));
+
     internal static string RepoRoot()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);

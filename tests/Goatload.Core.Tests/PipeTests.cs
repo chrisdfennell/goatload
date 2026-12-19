@@ -24,6 +24,16 @@ public sealed class PipeTests
     }
 
     [Fact]
+    public async Task Pipe_HandlerThrows_RepliesError()
+    {
+        var name = Name();
+        await using var server = new PipeServer(name, _ => throw new Goatload.Core.Aria2.Aria2Exception(1, "refused"));
+        server.Start();
+        var reply = await PipeClient.SendAsync(name, "{}"u8.ToArray(), TimeSpan.FromSeconds(2));
+        Assert.Equal("{\"ok\":false,\"error\":\"failed\"}", Encoding.UTF8.GetString(reply!));
+    }
+
+    [Fact]
     public async Task Pipe_NothingListening_ReturnsNull() =>
         Assert.Null(await PipeClient.SendAsync(Name(), "{}"u8.ToArray(), TimeSpan.FromMilliseconds(200)));
 
