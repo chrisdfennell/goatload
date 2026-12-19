@@ -10,4 +10,5 @@ public sealed class SeedPlanTests
     [Fact] public void Fully_Paid() => Assert.Null(SeedPlan.OptionsFor(1.0, 100, 100));
     [Fact] public void Tiny_Remainder_IsPaid() => Assert.Null(SeedPlan.OptionsFor(1.0, 99_950, 100_000));
     [Fact] public void UnknownSize_UsesTarget() => Assert.Equal("1.5", SeedPlan.OptionsFor(1.5, 10, 0)!["seed-ratio"]);
+    [Fact] public void UnknownSize_ZeroTarget_IsNull() => Assert.Null(SeedPlan.OptionsFor(0, 0, 0));
 }

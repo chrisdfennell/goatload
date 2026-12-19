@@ -175,10 +175,10 @@ public sealed class DownloadStoreTests : IDisposable
     public void Torrent_Fields_RoundTrip_AndFindByInfoHash()
     {
         using var store = new DownloadStore(DbPath);
-        var id = store.Insert(Rec() with { Kind = DownloadKind.Torrent, Status = DownloadStatus.Seeding, InfoHash = "abc123", TorrentFile = @"C:	.torrent", SelectedFiles = "1,3", UploadedBytes = 777 });
+        var id = store.Insert(Rec() with { Kind = DownloadKind.Torrent, Status = DownloadStatus.Seeding, InfoHash = "abc123", TorrentFile = @"C:\x\a.torrent", SelectedFiles = "1,3", UploadedBytes = 777 });
         store.Insert(Rec());
         var r = store.Get(id)!;
-        Assert.Equal(("abc123", @"C:	.torrent", "1,3", 777L), (r.InfoHash, r.TorrentFile, r.SelectedFiles, r.UploadedBytes));
+        Assert.Equal(("abc123", @"C:\x\a.torrent", "1,3", 777L), (r.InfoHash, r.TorrentFile, r.SelectedFiles, r.UploadedBytes));
         store.Update(r with { UploadedBytes = 900 });
         Assert.Equal(900, store.FindByInfoHash("abc123")!.UploadedBytes);
         Assert.Equal(id, store.FindByInfoHash("ABC123")!.Id);
