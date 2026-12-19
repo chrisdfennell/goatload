@@ -7,7 +7,10 @@ public enum DownloadKind { File, Video, Torrent }
 // Later milestones append values; stored as text so order never matters on disk.
 public enum DownloadStatus { Queued, Downloading, Paused, Finished, Failed, Expired }
 
-public sealed record RequestHeaders(string? Cookie, string? Referer, string? UserAgent);
+public sealed record RequestHeaders(string? Cookie, string? Referer, string? UserAgent, IReadOnlyList<BrowserCookie>? CookieList = null);
+
+/// <summary>Shape of the browser's <c>chrome.cookies.Cookie</c>; video jobs hand these to yt-dlp as a cookie file.</summary>
+public sealed record BrowserCookie(string Domain, bool HostOnly, string Path, bool Secure, long? Expires, string Name, string Value);
 
 public sealed record DownloadRecord
 {
