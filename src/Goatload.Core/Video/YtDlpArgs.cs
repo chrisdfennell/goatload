@@ -18,23 +18,24 @@ public static class YtDlpArgs
             // A run killed mid-fixup leaves a finished-looking file; force makes the next run fix it again.
             "--fixup", "force",
         };
-        Identity(a, s.Referer, s.UserAgent, s.CookieFile);
+        Identity(a, s.Referer, s.UserAgent, s.CookieFile, s.NoCache);
         if (s.FfmpegDir != null) a.AddRange(["--ffmpeg-location", s.FfmpegDir]);
         // %% so a folder like "100% clips" isn't read as an output-template field.
         a.AddRange(["-o", Path.Combine(s.Dir, s.OutputStem).Replace("%", "%%") + ".%(ext)s", "--", s.Target.AbsoluteUri]);
         return a;
     }
 
-    public static IReadOnlyList<string> Probe(Uri target, Uri? referer, string? userAgent, string? cookieFile)
+    public static IReadOnlyList<string> Probe(Uri target, Uri? referer, string? userAgent, string? cookieFile, bool noCache = false)
     {
         var a = new List<string> { "--ignore-config", "-J", "--no-playlist", "--no-colors" };
-        Identity(a, referer, userAgent, cookieFile);
+        Identity(a, referer, userAgent, cookieFile, noCache);
         a.AddRange(["--", target.AbsoluteUri]);
         return a;
     }
 
-    private static void Identity(List<string> a, Uri? referer, string? userAgent, string? cookieFile)
+    private static void Identity(List<string> a, Uri? referer, string? userAgent, string? cookieFile, bool noCache)
     {
+        if (noCache) a.Add("--no-cache-dir"); // private jobs leave nothing in yt-dlp's own cache folder
         if (userAgent != null) a.AddRange(["--user-agent", userAgent]);
         if (cookieFile != null) a.AddRange(["--cookies", cookieFile]);
         if (referer != null) a.AddRange(["--referer", referer.AbsoluteUri]);

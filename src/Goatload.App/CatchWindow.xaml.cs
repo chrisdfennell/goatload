@@ -77,7 +77,7 @@ public partial class CatchWindow : Window
         if (_video != null)
         {
             // Start works at once with whatever is picked; the list fills in when yt-dlp answers.
-            var options = await _runner!.ProbeAsync(_video, _probe.Token);
+            var options = await _runner!.ProbeAsync(_video with { IsPrivate = PrivateBox.IsChecked == true }, _probe.Token);
             if (!IsLoaded) return;
             var picked = (QualityBox.SelectedItem as QualityOption)?.Height;
             QualityBox.ItemsSource = options;
@@ -146,7 +146,16 @@ public partial class CatchWindow : Window
     {
         if (_folderEdited || CategoryBox.SelectedItem is not Category c) return;
         _settingText = true;
-        FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(c));
+        try
+        {
+            FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(c));
+            ErrorText.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception)
+        {
+            FolderBox.Text = ""; // never leave a public folder in the box for a private download
+            ShowError(App.PrivateFolderUnreachable);
+        }
         _settingText = false;
     }
 
@@ -186,7 +195,8 @@ public partial class CatchWindow : Window
         catch (Exception ex)
         {
             IsEnabled = true;
-            ShowError("Couldn't add it: " + ex.Message);
+            // A private add's error could name the file or the private folder.
+            ShowError(IsPrivate ? "Couldn't add it. " + App.PrivateFolderUnreachable : "Couldn't add it: " + ex.Message);
         }
     }
 

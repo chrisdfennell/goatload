@@ -144,18 +144,22 @@ public partial class MainWindow : Window
     private async Task DeleteSelectedAsync()
     {
         if (Model.Selected is not { } row) return;
+        var priv = row.Record.IsPrivate;
         var answer = GoatDialog.Ask(this, "Remove this download?",
             "It comes off the list. The file stays on your disk unless you delete it too.",
-            row.Record.FileName,
+            priv ? "A private download" : row.Record.FileName,
             new Choice("Cancel", IsCancel: true),
             new Choice("Delete the file too", ChoiceLook.Danger),
             new Choice("Remove from list", ChoiceLook.Primary, IsDefault: true));
-        if (answer is not (1 or 2)) return;
+        // The lock may have hidden the row while the box was open: then it stays.
+        if (answer is not (1 or 2) || Model.Selected != row || !Model.IsVisible(row)) return;
         var left = await _app.Manager.DeleteAsync(row.Id, deleteFiles: answer == 1);
         if (left.Count > 0)
             GoatDialog.Problem(this, "Some files are still there",
-                "The download is off the list, but another program has these open. Close it and delete them yourself.",
-                string.Join(Environment.NewLine, left));
+                priv
+                    ? "The download is off the list, but another program has some of its files open. Close it and delete them yourself."
+                    : "The download is off the list, but another program has these open. Close it and delete them yourself.",
+                priv ? null : string.Join(Environment.NewLine, left));
     }
 
     private async void Open_Click(object sender, RoutedEventArgs e) => await OpenSelectedAsync();

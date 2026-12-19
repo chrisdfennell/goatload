@@ -70,6 +70,9 @@ public partial class App : Application
     public Tray Tray { get; private set; } = null!;
     public IReadOnlyList<string> Aria2Output => _aria?.RecentOutput ?? [];
     public bool Quitting => _quitting;
+
+    /// <summary>The boxes' text when the private folder can't be made (its drive is gone); no path on purpose.</summary>
+    public const string PrivateFolderUnreachable = "The private folder can't be reached. Plug its drive in or pick a folder, then try again.";
     public PrivateVault Vault { get; } = new(AppPaths.Data);
     /// <summary>Null until private mode is set up (or when the vault can't be read).</summary>
     public PrivateConfig? PrivateConfig { get; private set; }
@@ -298,6 +301,13 @@ public partial class App : Application
         if (Manager.Current.FirstOrDefault(s => s.Record.Id == id)?.Record is { IsPrivate: true } && !PrivateLock.IsUnlocked) return;
         if (_pickers.TryGetValue(id, out var open))
         {
+            if (!open.IsVisible)
+            {
+                // A public row's picker the lock hid (its Private toggle was on): back without the private folder while locked.
+                if (!PrivateLock.IsUnlocked) open.DropPrivate();
+                _hiddenPrivate.Remove(open);
+                open.Show();
+            }
             if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
             open.Activate();
             return;

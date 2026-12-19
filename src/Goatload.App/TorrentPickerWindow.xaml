@@ -157,6 +157,8 @@
             <Button Grid.Row="3" Grid.Column="2" Style="{StaticResource ToolButton}" Content="Browse" Tag="{StaticResource IconFolder}" Margin="6,0,0,0" Click="Browse_Click" />
         </Grid>
 
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Barn}" Margin="104,0,20,0" Visibility="Collapsed" TextWrapping="Wrap" />
+
         <DockPanel Margin="20,12,20,18">
             <CheckBox x:Name="PrivateBox" Style="{StaticResource PrivateToggle}" Content="Private" Checked="PrivateBox_Changed" Unchecked="PrivateBox_Changed" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

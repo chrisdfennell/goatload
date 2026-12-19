@@ -50,6 +50,13 @@ public partial class TorrentPickerWindow : Window
     /// <summary>The App hides it while Private is locked (a private row starts with the toggle on).</summary>
     public bool ShowsPrivate => IsPrivate;
 
+    /// <summary>Private off and the Torrents folder back (a public row's picker reopened while locked).</summary>
+    public void DropPrivate()
+    {
+        _folderEdited = false;
+        PrivateBox.IsChecked = false;
+    }
+
     private void PrivateBox_Changed(object sender, RoutedEventArgs e)
     {
         if (IsPrivate && !App.Current.EnsurePrivateSetup(this)) { PrivateBox.IsChecked = false; return; }
@@ -66,7 +73,17 @@ public partial class TorrentPickerWindow : Window
     {
         if (_folderEdited) return;
         _settingText = true;
-        FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(Category.Torrents));
+        try
+        {
+            FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(Category.Torrents));
+            ErrorText.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception)
+        {
+            FolderBox.Text = ""; // never leave a public folder in the box for a private download
+            ErrorText.Text = App.PrivateFolderUnreachable;
+            ErrorText.Visibility = Visibility.Visible;
+        }
         _settingText = false;
     }
 
@@ -117,7 +134,8 @@ public partial class TorrentPickerWindow : Window
         try { await action(); }
         catch (Exception ex)
         {
-            GoatDialog.Problem(this, problem, "It stays in the list, waiting for its files to be picked.", ex.Message);
+            // A private torrent's error could name it or the private folder.
+            GoatDialog.Problem(this, problem, "It stays in the list, waiting for its files to be picked.", ShowsPrivate ? null : ex.Message);
             _busy = false;
             IsEnabled = true;
             return;

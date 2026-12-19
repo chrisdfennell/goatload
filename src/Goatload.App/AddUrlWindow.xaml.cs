@@ -44,7 +44,11 @@ public partial class AddUrlWindow : Window
     {
         if (IsPrivate && !_app.EnsurePrivateSetup(this)) { PrivateBox.IsChecked = false; return; }
         var privateFolder = _app.PrivateConfig?.Folder;
-        if (IsPrivate && FolderBox.Text.Length == 0) FolderBox.Text = PrivateRules.TargetDir(true, privateFolder!, "");
+        if (IsPrivate && FolderBox.Text.Length == 0)
+        {
+            try { FolderBox.Text = PrivateRules.TargetDir(true, privateFolder!, ""); }
+            catch (Exception) { ShowError(App.PrivateFolderUnreachable); }
+        }
         else if (!IsPrivate && FolderBox.Text == privateFolder) FolderBox.Text = "";
     }
 
@@ -81,7 +85,8 @@ public partial class AddUrlWindow : Window
         catch (Exception ex)
         {
             IsEnabled = true;
-            ShowError("Couldn't add: " + ex.Message);
+            // A private add's error could name the file or the private folder.
+            ShowError(IsPrivate ? "Couldn't add. " + App.PrivateFolderUnreachable : "Couldn't add: " + ex.Message);
         }
     }
 

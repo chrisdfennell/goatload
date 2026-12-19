@@ -10,7 +10,7 @@ namespace Goatload.Core.Video;
 /// <param name="Clicked">The one Chris picked (popup row, right-clicked video): the fallback whatever its kind.</param>
 public sealed record SniffedStream(Uri Url, string Kind /* "hls" | "dash" | "file" */, long? Size, bool Clicked = false);
 
-public sealed record VideoRequest(Uri PageUrl, string? Title, IReadOnlyList<SniffedStream> Streams, IReadOnlyList<BrowserCookie> Cookies, string? UserAgent);
+public sealed record VideoRequest(Uri PageUrl, string? Title, IReadOnlyList<SniffedStream> Streams, IReadOnlyList<BrowserCookie> Cookies, string? UserAgent, bool IsPrivate = false);
 
 public abstract record VideoResult
 {
@@ -59,7 +59,7 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
             var tracker = new VideoProgressTracker();
             var parts = Directory.CreateDirectory(Path.GetDirectoryName(work)!);
             parts.Attributes |= FileAttributes.Hidden; // keep the parts folder out of Chris's way in Explorer
-            var args = YtDlpArgs.Build(new VideoJobSpec(target, referer, WorkStem, work, height, r.UserAgent, cookies, ffmpegDir));
+            var args = YtDlpArgs.Build(new VideoJobSpec(target, referer, WorkStem, work, height, r.UserAgent, cookies, ffmpegDir, r.IsPrivate));
             var exit = await ExecAsync(args, line =>
             {
                 lock (tracker) { if (tracker.Feed(line)) onProgress(tracker); }
@@ -114,7 +114,7 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
             var stdout = new StringBuilder();
-            var exit = await ExecAsync(YtDlpArgs.Probe(target, referer, r.UserAgent, cookies),
+            var exit = await ExecAsync(YtDlpArgs.Probe(target, referer, r.UserAgent, cookies, r.IsPrivate),
                 _ => { }, line => { lock (stdout) stdout.Append(line); }, timeout.Token);
             return exit == 0 ? stdout.ToString() : null;
         }

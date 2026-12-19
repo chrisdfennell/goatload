@@ -138,9 +138,10 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     /// <summary>The record's current aria2 gid, if aria2 has it (for the details log).</summary>
     public string? GidOf(long id)
     {
-        // shortcut: unlocked read from the UI thread; a clash with a write elsewhere just skips one log refresh.
+        // shortcut: unlocked read from the UI thread (writes happen under _gate); a clash with a write can throw
+        // anything from a torn Dictionary, which just skips one log refresh. Take a real lock if it ever matters more.
         try { return _gidById.TryGetValue(id, out var gid) ? gid : null; }
-        catch (InvalidOperationException) { return null; }
+        catch (Exception) { return null; }
     }
 
     public IReadOnlyList<string> Notes(long id)
@@ -478,7 +479,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             var job = new VideoJob();
             _videos[r.Id] = job;
             store.Update(r with { Status = DownloadStatus.Downloading, Error = null });
-            var req = new VideoRequest(new Uri(r.PageUrl), null, r.Streams ?? [], r.Headers?.CookieList ?? [], r.Headers?.UserAgent);
+            var req = new VideoRequest(new Uri(r.PageUrl), null, r.Streams ?? [], r.Headers?.CookieList ?? [], r.Headers?.UserAgent, r.IsPrivate);
             var id = r.Id;
             job.Run = Task.Run(() => video.RunAsync(req, r.Dir, Path.GetFileNameWithoutExtension(r.FileName), r.QualityHeight,
                 t => OnVideoProgress(id, job, t), job.Cts.Token));
@@ -742,7 +743,8 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
                 : (r.FullPath + ".aria2", target.FullPath + ".aria2", false));
         }
         Exception? failed = null;
-        try { MoveAll(moves); }
+        // Off the UI thread: a cross-drive move copies whole files (still inside the gate, so nothing else touches the job).
+        try { await Task.Run(() => MoveAll(moves)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             failed = e;

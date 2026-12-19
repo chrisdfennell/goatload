@@ -22,6 +22,17 @@ public sealed class YtDlpArgsTests
     }
 
     [Fact]
+    public void Private_NoCacheDir_BeforeTheUrl()
+    {
+        var a = YtDlpArgs.Build(Spec() with { NoCache = true }).ToList();
+        Assert.True(a.IndexOf("--no-cache-dir") is var i && i >= 0 && i < a.IndexOf("--"));
+        var p = YtDlpArgs.Probe(new Uri("https://media.test/watch/1"), null, null, null, noCache: true).ToList();
+        Assert.True(p.IndexOf("--no-cache-dir") is var j && j >= 0 && j < p.IndexOf("--"));
+        Assert.DoesNotContain("--no-cache-dir", YtDlpArgs.Build(Spec()));
+        Assert.DoesNotContain("--no-cache-dir", YtDlpArgs.Probe(new Uri("https://media.test/watch/1"), null, null, null));
+    }
+
+    [Fact]
     public void Build_WithHeight_UsesResCap()
     {
         var a = YtDlpArgs.Build(Spec(height: 720)).ToList();

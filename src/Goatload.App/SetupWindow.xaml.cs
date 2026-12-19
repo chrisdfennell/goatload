@@ -95,6 +95,14 @@ public partial class SetupWindow : Window
 
     private async Task FinishAsync()
     {
+        // Back may have changed an earlier step after it was checked (the root folder, say, now holding the private one).
+        for (var step = _first; step <= 4; step++)
+            if (Check(step) is { } error)
+            {
+                GoTo(step);
+                ShowError(error);
+                return;
+            }
         var sites = PrivateSites.ParseLines(SitesBox.Text).Sites;
         var folder = PrivateBox.Text.Trim();
         var root = RootBox.Text.Trim();
