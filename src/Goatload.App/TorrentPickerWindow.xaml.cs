@@ -108,7 +108,7 @@ public partial class TorrentPickerWindow : Window
             GoatDialog.Problem(this, "Pick a folder", "Pick a full folder path, like C:\\Users\\you\\Downloads.");
             return;
         }
-        if (IsPrivate && PrivateFolderCheck.IsPublic(folder, KnownFolders.Downloads(), _settings.DownloadRoot))
+        if (IsPrivate && PrivateFolderCheck.IsPublic(folder, KnownFolders.Downloads(), _settings))
         {
             GoatDialog.Problem(this, "Pick a private folder", App.PrivateFolderPublic);
             return;

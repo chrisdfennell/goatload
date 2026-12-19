@@ -171,7 +171,7 @@ public partial class CatchWindow : Window
             ShowError("Pick a full folder path, like C:\\Users\\you\\Downloads.");
             return;
         }
-        if (IsPrivate && PrivateFolderCheck.IsPublic(folder, KnownFolders.Downloads(), _settings.DownloadRoot))
+        if (IsPrivate && PrivateFolderCheck.IsPublic(folder, KnownFolders.Downloads(), _settings))
         {
             ShowError(App.PrivateFolderPublic);
             return;

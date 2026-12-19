@@ -167,6 +167,14 @@ public partial class SettingsWindow : Window
         }
         var btPort = Int(PortBox, 1024, 65535, "BitTorrent port");
         if (error != null) { ErrorText.Text = error; return; }
+        var folders = _folders.ToDictionary(kv => kv.Key, kv => string.IsNullOrWhiteSpace(kv.Value.Text) ? kv.Key.ToString() : kv.Value.Text.Trim());
+        var placed = _start with { DownloadRoot = root, CategoryFolders = folders };
+        // Locked too: a new category folder must never take in the private folder (nor sit inside it).
+        if (!_privateShown && _app.PrivateConfig is { } locked && PrivateFolderCheck.Problem(locked.Folder, KnownFolders.Downloads(), placed) != null)
+        {
+            ErrorText.Text = "Keep the download and category folders apart from the private folder.";
+            return;
+        }
 
         // Private: only while its section shows (it empties when the lock closes, so there'd be nothing to save).
         var priv = _privateShown ? _app.PrivateConfig : null;
@@ -178,9 +186,7 @@ public partial class SettingsWindow : Window
             var folder = PrivateFolderBox.Text.Trim();
             error = bad.Count > 0 ? "Fix the private sites marked in red."
                 : !Path.IsPathFullyQualified(folder) ? "The private folder needs a full path, like D:\\Goatload Private."
-                : !PrivateFolderCheck.IsOutside(folder, KnownFolders.Downloads()) ? "Pick a private folder outside your Downloads folder."
-                : !PrivateFolderCheck.IsOutside(folder, root) ? "Pick a private folder outside the download root."
-                : PinChangeError();
+                : PrivateFolderCheck.Problem(folder, KnownFolders.Downloads(), placed) ?? PinChangeError();
             if (error != null) { ErrorText.Text = error; return; }
             priv = priv with { Folder = folder, Sites = sites };
             if (NewPinBox.Password.Length > 0)
@@ -220,7 +226,7 @@ public partial class SettingsWindow : Window
         var s = _start with
         {
             DownloadRoot = root,
-            CategoryFolders = _folders.ToDictionary(kv => kv.Key, kv => string.IsNullOrWhiteSpace(kv.Value.Text) ? kv.Key.ToString() : kv.Value.Text.Trim()),
+            CategoryFolders = folders,
             Connections = connections,
             MaxConcurrent = concurrent,
             SpeedLimitKBps = speed,

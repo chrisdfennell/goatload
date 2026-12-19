@@ -74,9 +74,7 @@ public partial class SetupWindow : Window
             case 2:
                 var folder = PrivateBox.Text.Trim();
                 if (!Path.IsPathFullyQualified(folder)) return "Pick a full folder path, like D:\\Goatload Private.";
-                if (!PrivateFolderCheck.IsOutside(folder, KnownFolders.Downloads())) return "Pick a folder outside your Downloads folder.";
-                if (!PrivateFolderCheck.IsOutside(folder, RootBox.Text.Trim())) return "Pick a folder outside Goatload's download folder.";
-                return null;
+                return PrivateFolderCheck.Problem(folder, KnownFolders.Downloads(), _app.Settings with { DownloadRoot = RootBox.Text.Trim() });
             case 3:
                 if (!PinHash.IsValidPin(PinBox.Password)) return "The PIN is 4 to 8 digits.";
                 return PinBox.Password == PinAgainBox.Password ? null : "The two PINs don't match.";

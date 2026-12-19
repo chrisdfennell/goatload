@@ -70,7 +70,7 @@ public partial class AddUrlWindow : Window
         if (urls.Count == 0) { ShowError("No http, https or ftp links in there."); return; }
         var folder = FolderBox.Text.Trim();
         if (folder.Length > 0 && !Path.IsPathFullyQualified(folder)) { ShowError("Pick a full folder path, or leave it empty."); return; }
-        if (IsPrivate && folder.Length > 0 && PrivateFolderCheck.IsPublic(folder, KnownFolders.Downloads(), _app.Settings.DownloadRoot))
+        if (IsPrivate && folder.Length > 0 && PrivateFolderCheck.IsPublic(folder, KnownFolders.Downloads(), _app.Settings))
         {
             ShowError(App.PrivateFolderPublic);
             return;

@@ -44,13 +44,23 @@ public static class PrivateFolderCheck
     {
         var f = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         var d = Path.TrimEndingDirectorySeparator(Path.GetFullPath(downloadsDir));
-        return !(f.Equals(d, StringComparison.OrdinalIgnoreCase)
-            || f.StartsWith(d + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        var under = Path.EndsInDirectorySeparator(d) ? d : d + Path.DirectorySeparatorChar; // a drive root keeps its "\"
+        return !(f.Equals(d, StringComparison.OrdinalIgnoreCase) || f.StartsWith(under, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Downloads, Goatload's download root, or inside either: never a home for a private download.</summary>
-    public static bool IsPublic(string folder, string downloadsDir, string downloadRoot) =>
-        !IsOutside(folder, downloadsDir) || !IsOutside(folder, downloadRoot);
+    private static IEnumerable<string> CategoryFolders(Settings s) => Enum.GetValues<Files.Category>().Select(s.FolderFor);
+
+    /// <summary>Downloads, Goatload's download root, any category folder, or inside one: never a home for a private download.</summary>
+    public static bool IsPublic(string folder, string downloadsDir, Settings s) =>
+        !IsOutside(folder, downloadsDir) || !IsOutside(folder, s.DownloadRoot) || CategoryFolders(s).Any(c => !IsOutside(folder, c));
+
+    /// <summary>Why <paramref name="folder"/> can't be the private folder with these settings, or null when it can.</summary>
+    public static string? Problem(string folder, string downloadsDir, Settings s) =>
+        !IsOutside(folder, downloadsDir) ? "Pick a private folder outside your Downloads folder."
+        : !IsOutside(folder, s.DownloadRoot) ? "Pick a private folder outside Goatload's download folder."
+        : CategoryFolders(s).Any(c => !IsOutside(folder, c)) ? "Pick a private folder outside every category folder."
+        : CategoryFolders(s).Any(c => !IsOutside(c, folder)) ? "Pick a private folder that holds no category folder."
+        : null;
 
     /// <summary>The folder's drive (or share) isn't there; a folder that just isn't made yet on a present drive is fine.</summary>
     public static bool DriveMissing(string folder) =>

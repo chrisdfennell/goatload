@@ -57,7 +57,35 @@ public sealed class PrivateVaultTests : IDisposable
     [InlineData(@"D:\Private", false)]
     [InlineData(@"C:\Users\c\DownloadsX", false)]
     public void IsPublic(string folder, bool isPublic) =>
-        Assert.Equal(isPublic, PrivateFolderCheck.IsPublic(folder, @"C:\Users\c\Downloads", @"D:\Dl"));
+        Assert.Equal(isPublic, PrivateFolderCheck.IsPublic(folder, @"C:\Users\c\Downloads", Spread));
+
+    /// <summary>Download root D:\Dl; Video and Music moved out of it, to E:\Vids and F:\.</summary>
+    private static Settings Spread => new Settings { DownloadRoot = @"D:\Dl" } with
+    {
+        CategoryFolders = Enum.GetValues<Files.Category>().ToDictionary(c => c, c => c switch
+        {
+            Files.Category.Video => @"E:\Vids",
+            Files.Category.Music => @"F:\",
+            _ => c.ToString(),
+        }),
+    };
+
+    [Theory]
+    [InlineData(@"E:\Vids", true)]
+    [InlineData(@"E:\Vids\Private", true)]
+    [InlineData(@"F:\Private", true)]
+    [InlineData(@"E:\Private", false)]
+    public void IsPublic_EveryCategoryFolderCounts(string folder, bool isPublic) =>
+        Assert.Equal(isPublic, PrivateFolderCheck.IsPublic(folder, @"C:\Users\c\Downloads", Spread));
+
+    [Theory]
+    [InlineData(@"C:\Users\c\Downloads\P", "Pick a private folder outside your Downloads folder.")]
+    [InlineData(@"D:\Dl\P", "Pick a private folder outside Goatload's download folder.")]
+    [InlineData(@"E:\Vids\P", "Pick a private folder outside every category folder.")]
+    [InlineData(@"E:\", "Pick a private folder that holds no category folder.")]
+    [InlineData(@"E:\Private", null)]
+    public void Problem_NamesWhatClashes(string folder, string? problem) =>
+        Assert.Equal(problem, PrivateFolderCheck.Problem(folder, @"C:\Users\c\Downloads", Spread));
 
     [Fact]
     public void DriveMissing_OnlyWhenTheDriveIsGone()
