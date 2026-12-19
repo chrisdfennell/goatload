@@ -12,10 +12,10 @@ Fields for the Chrome Web Store developer dashboard, tab by tab. Nothing here is
 - Category: Tools
 - Language: English
 - Store icon: `icons/icon128.png` from the extension folder (128x128).
-- Screenshots (1280x800, at least one, taken by hand):
+- Screenshots (1280x800): `artifacts/store-assets/chrome/screenshot-*.png`, made by `dev/Goatload.StoreArt`:
   1. The Goatload main window with a few ordinary software downloads in progress.
   2. The catch box over a browser window, showing an ordinary software download.
-- Small promo tile (440x280): optional; skip it for an unlisted item.
+- Small promo tile (440x280) and marquee (1400x560): `artifacts/store-assets/chrome/promo-*.png`; optional for an unlisted item.
 
 ### Description
 

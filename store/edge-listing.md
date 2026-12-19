@@ -31,7 +31,7 @@ Requires the Goatload app, installed on the same PC. Without it the extension do
 - `webRequest`: watches page requests to notice video streams; it only looks at addresses and response types.
 - `host access` (all sites): downloads and videos can be on any site, so the extension needs to see them everywhere; the Alt+click and video-button scripts run on every page.
 
-## Screenshots (1280x800, taken by hand)
+## Screenshots (1280x800: `artifacts/store-assets/edge/`, made by `dev/Goatload.StoreArt`)
 
 1. The Goatload main window with a few ordinary software downloads in progress.
 2. The catch box over a browser window, showing an ordinary software download.
