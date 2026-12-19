@@ -18,7 +18,7 @@ public static class SetupCommand
         if (autostart) Autostart.Set(hkcu, true, exePath);
     }
 
-    /// <summary>Removes registry entries and the native-host manifest folder. Never touches the rest of the data folder.</summary>
+    /// <summary>Removes the registry entries and the native-host manifest file. Never touches the rest of the data folder.</summary>
     public static void Uninstall(RegistryKey hkcu, string dataDir)
     {
         NativeHostRegistration.Unregister(hkcu, Path.Combine(dataDir, "native-host"));

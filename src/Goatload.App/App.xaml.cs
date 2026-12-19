@@ -74,6 +74,8 @@ public partial class App : Application
 
     /// <summary>The boxes' note when the private folder isn't there (its drive is gone); no path on purpose.</summary>
     public const string PrivateFolderUnreachable = "The private folder can't be reached right now. The download will wait, paused, until its drive is back.";
+    /// <summary>A private download's folder may never be a public one (Downloads, the download root, or inside them).</summary>
+    public const string PrivateFolderPublic = "Private downloads go outside Downloads and Goatload's download folder.";
     public PrivateVault Vault { get; } = new(AppPaths.Data);
     /// <summary>Null until private mode is set up (or when the vault can't be read).</summary>
     public PrivateConfig? PrivateConfig { get; private set; }

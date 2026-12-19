@@ -47,4 +47,12 @@ public static class PrivateFolderCheck
         return !(f.Equals(d, StringComparison.OrdinalIgnoreCase)
             || f.StartsWith(d + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>Downloads, Goatload's download root, or inside either: never a home for a private download.</summary>
+    public static bool IsPublic(string folder, string downloadsDir, string downloadRoot) =>
+        !IsOutside(folder, downloadsDir) || !IsOutside(folder, downloadRoot);
+
+    /// <summary>The folder's drive (or share) isn't there; a folder that just isn't made yet on a present drive is fine.</summary>
+    public static bool DriveMissing(string folder) =>
+        Path.GetPathRoot(folder) is not { Length: > 0 } root || !Directory.Exists(root);
 }

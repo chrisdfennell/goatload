@@ -678,7 +678,9 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         var r = store.Get(id);
         await StopEngineSideAsync(id);
         store.Delete(id);
-        if (r?.Kind == DownloadKind.Video)
+        // Held before it ever ran: nothing on the drive is its own (its name was picked without seeing the drive).
+        if (r?.Error == NeverSent) deleteFiles = false;
+        if (r is { Kind: DownloadKind.Video } && r.Error != NeverSent)
         {
             // Parts without their record are useless, and a later job with the same name would take them as its own.
             var work = VideoJobRunner.WorkDir(r.Dir, Path.GetFileNameWithoutExtension(r.FileName));

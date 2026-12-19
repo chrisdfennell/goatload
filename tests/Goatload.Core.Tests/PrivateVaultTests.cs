@@ -48,4 +48,23 @@ public sealed class PrivateVaultTests : IDisposable
     [InlineData(@"D:\Private", true)]
     public void IsOutside(string folder, bool outside) =>
         Assert.Equal(outside, PrivateFolderCheck.IsOutside(folder, @"C:\Users\c\Downloads"));
+
+    [Theory]
+    [InlineData(@"C:\Users\c\Downloads", true)]
+    [InlineData(@"C:\Users\c\Downloads\x", true)]
+    [InlineData(@"D:\Dl", true)]
+    [InlineData(@"D:\Dl\Video", true)]
+    [InlineData(@"D:\Private", false)]
+    [InlineData(@"C:\Users\c\DownloadsX", false)]
+    public void IsPublic(string folder, bool isPublic) =>
+        Assert.Equal(isPublic, PrivateFolderCheck.IsPublic(folder, @"C:\Users\c\Downloads", @"D:\Dl"));
+
+    [Fact]
+    public void DriveMissing_OnlyWhenTheDriveIsGone()
+    {
+        var unused = Enumerable.Range('D', 23).Select(c => $"{(char)c}:\\")
+            .First(d => !DriveInfo.GetDrives().Any(x => string.Equals(x.Name, d, StringComparison.OrdinalIgnoreCase)));
+        Assert.True(PrivateFolderCheck.DriveMissing(Path.Combine(unused, "Private")));
+        Assert.False(PrivateFolderCheck.DriveMissing(Path.Combine(Path.GetTempPath(), "goatload-not-made-yet", "Private")));
+    }
 }

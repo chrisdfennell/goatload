@@ -1,4 +1,5 @@
 using System.Windows;
+using Goatload.Core;
 using Goatload.Core.Downloads;
 using Goatload.Core.Files;
 using Goatload.Core.Private;
@@ -48,7 +49,7 @@ public partial class AddUrlWindow : Window
         if (IsPrivate && FolderBox.Text.Length == 0)
         {
             FolderBox.Text = PrivateRules.TargetDir(true, privateFolder!, "");
-            if (!Directory.Exists(FolderBox.Text)) ShowError(App.PrivateFolderUnreachable);
+            if (PrivateFolderCheck.DriveMissing(FolderBox.Text)) ShowError(App.PrivateFolderUnreachable);
         }
         else if (!IsPrivate && FolderBox.Text == privateFolder) FolderBox.Text = "";
     }
@@ -69,6 +70,11 @@ public partial class AddUrlWindow : Window
         if (urls.Count == 0) { ShowError("No http, https or ftp links in there."); return; }
         var folder = FolderBox.Text.Trim();
         if (folder.Length > 0 && !Path.IsPathFullyQualified(folder)) { ShowError("Pick a full folder path, or leave it empty."); return; }
+        if (IsPrivate && folder.Length > 0 && PrivateFolderCheck.IsPublic(folder, KnownFolders.Downloads(), _app.Settings.DownloadRoot))
+        {
+            ShowError(App.PrivateFolderPublic);
+            return;
+        }
 
         IsEnabled = false;
         try

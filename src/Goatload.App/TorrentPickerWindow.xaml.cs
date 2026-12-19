@@ -68,7 +68,7 @@ public partial class TorrentPickerWindow : Window
         _settingText = true;
         FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(Category.Torrents));
         ErrorText.Text = App.PrivateFolderUnreachable;
-        ErrorText.Visibility = IsPrivate && !Directory.Exists(FolderBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        ErrorText.Visibility = IsPrivate && PrivateFolderCheck.DriveMissing(FolderBox.Text) ? Visibility.Visible : Visibility.Collapsed;
         _settingText = false;
     }
 
@@ -106,6 +106,11 @@ public partial class TorrentPickerWindow : Window
         if (!Path.IsPathFullyQualified(folder))
         {
             GoatDialog.Problem(this, "Pick a folder", "Pick a full folder path, like C:\\Users\\you\\Downloads.");
+            return;
+        }
+        if (IsPrivate && PrivateFolderCheck.IsPublic(folder, KnownFolders.Downloads(), _settings.DownloadRoot))
+        {
+            GoatDialog.Problem(this, "Pick a private folder", App.PrivateFolderPublic);
             return;
         }
         var picked = FileTree.Selected(_root);

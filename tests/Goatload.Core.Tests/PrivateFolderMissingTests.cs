@@ -236,6 +236,32 @@ public sealed class PrivateFolderMissingTests : IDisposable
     }
 
     [Fact]
+    public async Task Delete_HeldNewFile_WithFiles_LeavesTheOlderFile()
+    {
+        var rec = await AddPrivateAsync();
+        DriveBackWith("a.zip");
+
+        var left = await _mgr.DeleteAsync(rec.Id, deleteFiles: true);
+
+        Assert.Empty(left);
+        Assert.Null(_store.Get(rec.Id));
+        Assert.Equal("older", File.ReadAllText(Path.Combine(Unreachable, "a.zip")));
+    }
+
+    [Fact]
+    public async Task Delete_HeldNewTorrent_WithFiles_LeavesTheOlderFolder()
+    {
+        var (rec, _) = await _mgr.AddTorrentFileAsync(FakeAria2.Torrent(Hash));
+        await _mgr.StartTorrentAsync(rec.Id, [1], Unreachable, start: true, isPrivate: true);
+        DriveBackWith("Thing", folder: true);
+        File.WriteAllText(Path.Combine(Unreachable, "Thing", "keep.bin"), "older");
+
+        await _mgr.DeleteAsync(rec.Id, deleteFiles: true);
+
+        Assert.Equal("older", File.ReadAllText(Path.Combine(Unreachable, "Thing", "keep.bin")));
+    }
+
+    [Fact]
     public void TargetDir_Private_FolderMissing_IsThatFolder_NoThrow()
     {
         var category = Path.Combine(Dl, "Video");

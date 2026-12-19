@@ -147,7 +147,7 @@ public partial class CatchWindow : Window
         if (_folderEdited || CategoryBox.SelectedItem is not Category c) return;
         _settingText = true;
         FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(c));
-        if (IsPrivate && !Directory.Exists(FolderBox.Text)) ShowError(App.PrivateFolderUnreachable);
+        if (IsPrivate && PrivateFolderCheck.DriveMissing(FolderBox.Text)) ShowError(App.PrivateFolderUnreachable);
         else ErrorText.Visibility = Visibility.Collapsed;
         _settingText = false;
     }
@@ -169,6 +169,11 @@ public partial class CatchWindow : Window
         if (!Path.IsPathFullyQualified(folder))
         {
             ShowError("Pick a full folder path, like C:\\Users\\you\\Downloads.");
+            return;
+        }
+        if (IsPrivate && PrivateFolderCheck.IsPublic(folder, KnownFolders.Downloads(), _settings.DownloadRoot))
+        {
+            ShowError(App.PrivateFolderPublic);
             return;
         }
         IsEnabled = false;
