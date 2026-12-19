@@ -4,6 +4,7 @@ using System.Windows.Shell;
 using System.Windows.Threading;
 using Goatload.Core;
 using Goatload.Core.Aria2;
+using Goatload.Core.Commands;
 using Goatload.Core.Downloads;
 using Goatload.Core.Ipc;
 using Goatload.Core.Private;
@@ -69,6 +70,8 @@ public partial class App : Application
     public DownloadManager Manager { get; private set; } = null!;
     public VideoJobRunner VideoRunner { get; private set; } = null!;
     public Tray Tray { get; private set; } = null!;
+    /// <summary>The command line's and MCP's commands, served on the pipe.</summary>
+    public CommandRunner Commands { get; private set; } = null!;
     public IReadOnlyList<string> Aria2Output => _aria?.RecentOutput ?? [];
     public bool Quitting => _quitting;
 
@@ -117,6 +120,7 @@ public partial class App : Application
             _toasts = new FinishedToasts(_store.ListAll());
 
             Tray = new Tray(this);
+            Commands = new CommandRunner(new AppCommandHost(this), TimeProvider.System);
             _pipe = new PipeServer(PipeNames.ForCurrentUser(), new MessageRouter(this).HandleAsync);
             _pipe.Start();
 
@@ -230,6 +234,9 @@ public partial class App : Application
             Tray.Notify(title, body);
         }
         Tray.SetSpeed(total);
+        // A torrent picked from the command line: its picker has nothing left to do.
+        foreach (var (id, picker) in _pickers.ToList())
+            if (list.FirstOrDefault(s => s.Record.Id == id) is not { Record.Status: DownloadStatus.PickingFiles }) picker.Close();
         _main?.Model.Update(list, total);
     }
 

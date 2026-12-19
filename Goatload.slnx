@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Goatload.App/Goatload.App.csproj" />
+    <Project Path="src/Goatload.Cli/Goatload.Cli.csproj" />
     <Project Path="src/Goatload.Core/Goatload.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">

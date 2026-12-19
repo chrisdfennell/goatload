@@ -9,6 +9,14 @@ if (Get-Process Goatload -ErrorAction SilentlyContinue) { throw 'Goatload is run
 
 dotnet publish (Join-Path $root 'src/Goatload.App') -c Release -o $dest -v q
 if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
+dotnet publish (Join-Path $root 'src/Goatload.Cli') -c Release -o (Join-Path $dest 'cli') -v q
+if ($LASTEXITCODE -ne 0) { throw 'publish of the command line failed' }
+# goatload from any new terminal, as the installer does.
+$cli = Join-Path $dest 'cli'
+$userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+if (-not (($userPath -split ';') -contains $cli)) {
+    [Environment]::SetEnvironmentVariable('Path', (@($userPath, $cli) | Where-Object { $_ }) -join ';', 'User')
+}
 
 # The engines (aria2, yt-dlp, ffmpeg) and the extension travel with the app (ToolPaths looks in <app>\tools first).
 foreach ($tool in 'aria2\aria2c.exe', 'yt-dlp\yt-dlp.exe', 'ffmpeg\ffmpeg.exe', 'ffmpeg\ffprobe.exe') {
@@ -37,3 +45,4 @@ $sh.Save()
 Write-Host "Installed to $dest"
 Write-Host "Start Menu shortcut: $lnk"
 Write-Host "Unpacked extension for Edge: $ext"
+Write-Host "Command line: $cli (on your PATH in new terminals: goatload --help)"

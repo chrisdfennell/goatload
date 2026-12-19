@@ -14,6 +14,9 @@ $publish = Join-Path $root 'artifacts\publish'
 if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
 dotnet publish (Join-Path $root 'src/Goatload.App') -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=true -o $publish
 if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
+# The command line, cli\goatload.exe: its own folder, since Windows names ignore case and Goatload.exe is the app.
+dotnet publish (Join-Path $root 'src/Goatload.Cli') -c Release -r win-x64 --self-contained false -o (Join-Path $publish 'cli')
+if ($LASTEXITCODE -ne 0) { throw 'publish of the command line failed' }
 
 $version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version
 $iscc = @(

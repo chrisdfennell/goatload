@@ -180,11 +180,17 @@ public partial class MainWindow : Window
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
     {
         if (Model.Selected is not { Record: var r }) return;
+        try { OpenFolder(r); }
+        catch (Exception ex) { GoatDialog.Problem(this, "Couldn't open it", "Windows has no program for it, or it is in use.", ex.Message); }
+    }
+
+    public static void OpenFolder(DownloadRecord r)
+    {
         // A private file's folder opens plainly: explorer /select can land the file in Recent and jump lists.
         if (!r.IsPrivate && File.Exists(r.FullPath))
             Process.Start("explorer.exe", $"/select,\"{r.FullPath}\"");
         else if (Directory.Exists(r.Dir))
-            Open(r.Dir);
+            ShellOpen.Open(r.Dir);
     }
 
     private void Open(string path)

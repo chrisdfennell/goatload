@@ -32,6 +32,7 @@ public sealed class NativeHostTests
 
     [Theory]
     [InlineData("{\"type\":\"quit\"}")]
+    [InlineData("{\"type\":\"cmd\",\"name\":\"app quit\"}")] // a web page must never drive Goatload
     [InlineData("{\"type\":\"args\",\"args\":[\"--quit\"]}")]
     [InlineData("{\"n\":1}")]
     [InlineData("not json")]
