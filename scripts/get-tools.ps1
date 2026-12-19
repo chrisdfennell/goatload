@@ -41,7 +41,7 @@ foreach ($t in $tools) {
     try {
         $zip = Join-Path $tmp 'download.bin'
         Write-Host "$($t.Name): downloading $($t.Url)"
-        Invoke-WebRequest -Uri $t.Url -OutFile $zip -UseBasicParsing
+        Invoke-WebRequest -Uri $t.Url -OutFile $zip -UseBasicParsing -MaximumRetryCount 4 -RetryIntervalSec 15
         $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
         if ($hash -ne $t.Sha256) {
             Remove-Item $zip -Force
