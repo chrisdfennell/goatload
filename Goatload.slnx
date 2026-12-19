@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Goatload.App/Goatload.App.csproj" />
+    <Project Path="src/Goatload.Core/Goatload.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Goatload.Core.Tests/Goatload.Core.Tests.csproj" />
+    <Project Path="tests/Goatload.Integration.Tests/Goatload.Integration.Tests.csproj" />
+  </Folder>
+</Solution>

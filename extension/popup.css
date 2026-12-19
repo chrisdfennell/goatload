@@ -1,0 +1,28 @@
+/* Dusk palette from the app (Themes/Dusk.xaml). */
+:root {
+  --bg: #1E2023; --panel: #272A2E; --line: #3A3D42; --text: #E9E3D6; --dim: #9C978C;
+  --barn: #9B3328; --hay: #D8A93E; --on-hay: #1E2023; --hover: #31353A;
+  --stamp: "Bahnschrift SemiBold SemiCondensed", Bahnschrift, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; width: 380px; background: var(--bg); color: var(--text); font: 13px/1.35 "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--panel); }
+.mark { width: 20px; height: 20px; fill: var(--hay); flex: none; }
+h1 { flex: 1; margin: 0; font: 600 15px/1 var(--stamp); letter-spacing: .05em; text-transform: uppercase; }
+.rule { height: 3px; background: var(--barn); }
+button { font: 600 12px/1 var(--stamp); letter-spacing: .05em; text-transform: uppercase; border-radius: 0; cursor: pointer;
+  padding: 6px 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+button:hover { background: var(--hover); }
+button.primary { background: var(--hay); border-color: var(--hay); color: var(--on-hay); }
+button.primary:hover { filter: brightness(1.08); }
+button:disabled { opacity: .6; cursor: default; }
+ul { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.kind { flex: none; width: 42px; text-align: center; padding: 3px 0; font: 600 11px/1 var(--stamp); letter-spacing: .06em;
+  color: var(--hay); border: 1px solid var(--hay); }
+.what { flex: 1; min-width: 0; }
+.host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.size { color: var(--dim); font-size: 12px; }
+#empty, #status { margin: 0; padding: 14px 12px; color: var(--dim); }
+#status:empty { display: none; }
+#status.bad { color: #E07A6C; }

@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "Goatload",
+  "version": "1.0.0",
+  "description": "Hands your downloads to Goatload, the download manager on this PC.",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "downloads",
+    "downloads.ui",
+    "nativeMessaging",
+    "cookies",
+    "contextMenus",
+    "storage",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content/altclick.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content/video-scan.js",
+        "content/video-button.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Goatload",
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtlgRqnkyccYZtd+fDZnd+VwdblxqiadEbTzV5FrxaN27f+uWcaoFGprik8WVBuGrd8zYBOT+BYL68WWLElFF7vUW0z7wSZ1qHxIhaZEEF8c+vWEKy9VMm6LIeH3fD+keTi40JJQFqYYMlt8/RWEEC2xF4FHm3ZyQCAylOhPWRNpcjnejv1LfDdD0aqpAOlczBZxEUChLDahWwNRmQKFC/Fk0L3oyP4c9IhfAG4HX9M7ClaoSJdnYCyqL61l0JNJVFNIGjq9jKpCvaG+FdKlytPFj1Vh2CYyRVUFadsokYUS0l6sW2rtZ1DOUPRHVYItJ/6ao0RsedE0Tz/LhUzT91wIDAQAB"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "clip1",
+  "title": "Test clip",
+  "webpage_url": "https://media.test/watch/clip1",
+  "formats": [
+    { "format_id": "a-low", "vcodec": "none", "acodec": "mp4a.40.2", "filesize": 1000000, "url": "https://media.test/a-low.m4a" },
+    { "format_id": "a-high", "vcodec": "none", "acodec": "opus", "filesize_approx": 3000000, "url": "https://media.test/a-high.webm" },
+    { "format_id": "v360", "vcodec": "avc1.4d401e", "acodec": "none", "height": 360, "width": 640, "filesize": 20000000, "url": "https://media.test/v360.mp4" },
+    { "format_id": "v720-vp9", "vcodec": "vp9", "acodec": "none", "height": 720, "width": 1280, "filesize": 60000000, "url": "https://media.test/v720.webm" },
+    { "format_id": "v720", "vcodec": "avc1.64001f", "acodec": "none", "height": 720, "width": 1280, "filesize_approx": 50000000, "url": "https://media.test/v720.mp4" },
+    { "format_id": "v1080", "vcodec": "avc1.640028", "acodec": "none", "height": 1080, "width": 1920, "filesize": 1200000000, "url": "https://media.test/v1080.mp4" },
+    { "format_id": "sb0", "vcodec": "none", "acodec": "none", "height": 90, "format_note": "storyboard", "url": "https://media.test/sb.jpg" }
+  ]
+}

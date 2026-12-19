@@ -1,0 +1,58 @@
+name: Build
+
+# Every pull request to main is tested; every push to main (a merged PR) also makes the installer.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Extension tests
+        working-directory: extension
+        run: npm test
+
+      # The engines are pinned by hash in get-tools.ps1, so they're kept between runs instead of downloaded each time.
+      - uses: actions/cache@v4
+        with:
+          path: tools
+          key: tools-${{ hashFiles('scripts/get-tools.ps1') }}
+
+      - name: Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Tests and installer
+        shell: pwsh
+        run: ./scripts/build-installer.ps1
+
+      - name: Extension packages
+        shell: pwsh
+        run: ./scripts/pack-extension.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goatload-${{ github.sha }}
+          path: |
+            artifacts/Goatload-Setup-*.exe
+            artifacts/goatload-*.zip
+          if-no-files-found: error
+          retention-days: 30

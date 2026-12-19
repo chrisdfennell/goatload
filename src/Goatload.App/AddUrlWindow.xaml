@@ -1,0 +1,49 @@
+<Window x:Class="Goatload.App.AddUrlWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource GoatWindow}"
+        Title="Goatload: add URLs" Width="600" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen">
+    <StackPanel>
+        <DockPanel Background="{DynamicResource Panel}">
+            <Path x:Name="Mark" DockPanel.Dock="Left" Fill="{DynamicResource Hay}" Width="22" Height="22" Stretch="Uniform" Margin="18,12,10,12" />
+            <TextBlock Text="Add URLs" Style="{StaticResource Stamp}" FontSize="19" Foreground="{DynamicResource Text}" VerticalAlignment="Center" />
+        </DockPanel>
+        <Border Height="3" Background="{DynamicResource Barn}" />
+
+        <Grid Margin="20,16,20,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="84" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Text="URLs" Style="{StaticResource Stamp}" VerticalAlignment="Top" Margin="0,5,0,0" />
+            <TextBox x:Name="UrlBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Height="120" AcceptsReturn="True" TextWrapping="NoWrap"
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,10" TextChanged="UrlBox_TextChanged" />
+
+            <TextBlock Grid.Row="1" Text="Category" Style="{StaticResource Stamp}" VerticalAlignment="Center" />
+            <ComboBox x:Name="CategoryBox" Grid.Row="1" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,0,0,10" />
+
+            <TextBlock Grid.Row="2" Text="Folder" Style="{StaticResource Stamp}" VerticalAlignment="Center" />
+            <TextBox x:Name="FolderBox" Grid.Row="2" Grid.Column="1" ToolTip="Leave empty to use each category's folder" />
+            <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource ToolButton}" Content="Browse" Tag="{StaticResource IconFolder}" Margin="6,0,0,0" Click="Browse_Click" />
+        </Grid>
+        <TextBlock Text="Empty folder = each category's own folder." Foreground="{DynamicResource TextDim}" Margin="104,0,20,0" />
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Barn}" Margin="104,6,20,0" Visibility="Collapsed" TextWrapping="Wrap" />
+
+        <DockPanel Margin="20,12,20,18">
+            <CheckBox x:Name="PrivateBox" Style="{StaticResource PrivateToggle}" Content="Private" Click="PrivateBox_Click" Checked="PrivateBox_Changed" Unchecked="PrivateBox_Changed" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource PlainButton}" Content="Cancel" IsCancel="True" Click="Cancel_Click" />
+                <Button Style="{StaticResource PlainButton}" Content="Later" Margin="8,0,0,0" Click="Later_Click" ToolTip="Add them paused" />
+                <Button Style="{StaticResource PrimaryButton}" Content="Start" Margin="8,0,0,0" Click="Start_Click" />
+            </StackPanel>
+        </DockPanel>
+    </StackPanel>
+</Window>
