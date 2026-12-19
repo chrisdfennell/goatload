@@ -1,7 +1,10 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Goatload.Core;
 using Goatload.Core.Ipc;
+using Goatload.Core.Setup;
+using Microsoft.Win32;
 
 namespace Goatload.App;
 
@@ -15,6 +18,8 @@ public static class Program
         // Chromium starts native hosts with the caller's origin as the first argument and can't pass flags.
         if (args.Length > 0 && (args[0].StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase) || args[0] == "--native-host"))
             return RunNativeHost();
+        if (args.Length > 0 && args[0] is "--register-native-host" or "--unregister-native-host")
+            return RegisterNativeHost(args);
         if (args.Length >= 2 && args[0] == "--export-art")
             return ExportArt(args[1]);
 
@@ -56,6 +61,24 @@ public static class Program
             using var stdin = Console.OpenStandardInput();
             using var stdout = Console.OpenStandardOutput();
             NativeHost.RunAsync(stdin, stdout, Forward).GetAwaiter().GetResult();
+            return 0;
+        }
+        catch (Exception)
+        {
+            return 1;
+        }
+    }
+
+    /// <summary>--register-native-host &lt;id&gt; [&lt;id&gt;...] / --unregister-native-host, per user (HKCU). Exit code 0 = done.</summary>
+    private static int RegisterNativeHost(string[] args)
+    {
+        var manifestDir = Path.Combine(AppPaths.Data, "native-host");
+        try
+        {
+            if (args[0] == "--unregister-native-host")
+                NativeHostRegistration.Unregister(Registry.CurrentUser, manifestDir);
+            else
+                NativeHostRegistration.Register(Registry.CurrentUser, Environment.ProcessPath!, manifestDir, args.Skip(1));
             return 0;
         }
         catch (Exception)
