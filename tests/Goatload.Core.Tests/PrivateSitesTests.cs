@@ -22,4 +22,12 @@ public sealed class PrivateSitesTests
     [Fact]
     public void AnyMatches_PageOrFinalOrReferrer() =>
         Assert.True(PrivateSites.AnyMatches(Sites, new Uri("https://other.test/"), null, new Uri("https://example.com/p")));
+
+    [Fact]
+    public void ParseLines_NormalizesDedupesAndFlagsBadLines()
+    {
+        var (sites, bad) = PrivateSites.ParseLines("https://www.Example.com/videos\r\n\r\nnot a site\n*.example.com\nexample.org\n");
+        Assert.Equal(["example.com", "example.org"], sites);
+        Assert.Equal([3], bad);
+    }
 }

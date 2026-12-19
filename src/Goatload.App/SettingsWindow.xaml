@@ -17,6 +17,12 @@
         <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
+        <Style TargetType="PasswordBox" BasedOn="{StaticResource {x:Type PasswordBox}}">
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Width" Value="140" />
+            <Setter Property="MaxLength" Value="8" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
     </Window.Resources>
     <DockPanel>
         <DockPanel DockPanel.Dock="Top" Background="{DynamicResource Panel}">
@@ -133,6 +139,44 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="Theme" Style="{StaticResource Field}" />
                     <ComboBox x:Name="ThemeBox" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,0,0,8" SelectionChanged="ThemeBox_SelectionChanged" />
+                </Grid>
+
+                <!-- Shown only while Private is unlocked; it empties and collapses the moment the lock closes. -->
+                <TextBlock Text="Private" Style="{StaticResource Section}" />
+                <TextBlock x:Name="PrivateLockedText" Text="Unlock Private in the main window to change these." Foreground="{DynamicResource TextDim}" Margin="0,0,0,8" />
+                <Grid x:Name="PrivatePanel" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="200" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="Private sites" Style="{StaticResource Field}" VerticalAlignment="Top" Margin="0,6,12,8" />
+                    <TextBox x:Name="SitesBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Height="96" AcceptsReturn="True" TextWrapping="NoWrap"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" ToolTip="One per line, like example.com" />
+                    <TextBlock x:Name="SitesError" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Foreground="{DynamicResource Barn}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed" />
+                    <TextBlock Grid.Row="2" Text="Private folder" Style="{StaticResource Field}" />
+                    <TextBox x:Name="PrivateFolderBox" Grid.Row="2" Grid.Column="1" />
+                    <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource ToolButton}" Content="Browse" Tag="{StaticResource IconFolder}" Margin="6,0,0,8" Click="BrowsePrivate_Click" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Text="A new folder is for new private downloads; files already saved stay where they are."
+                               Foreground="{DynamicResource TextDim}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                    <TextBlock Grid.Row="4" Text="Old PIN" Style="{StaticResource Field}" />
+                    <PasswordBox x:Name="OldPinBox" Grid.Row="4" Grid.Column="1" />
+                    <TextBlock Grid.Row="5" Text="New PIN" Style="{StaticResource Field}" />
+                    <PasswordBox x:Name="NewPinBox" Grid.Row="5" Grid.Column="1" />
+                    <TextBlock Grid.Row="6" Text="New PIN again" Style="{StaticResource Field}" />
+                    <PasswordBox x:Name="NewPinAgainBox" Grid.Row="6" Grid.Column="1" />
+                    <TextBlock Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" Text="Leave the PIN boxes empty to keep the PIN you have."
+                               Foreground="{DynamicResource TextDim}" Margin="0,0,0,8" />
                 </Grid>
             </StackPanel>
         </ScrollViewer>

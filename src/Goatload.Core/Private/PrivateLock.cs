@@ -18,9 +18,18 @@ public sealed class PrivateLock(Func<PinHash?> pin, TimeProvider time)
         }
     }
 
-    public bool TryUnlock(string attempt)
+    public bool TryUnlock(string attempt) => Unlock(pin() is { } p && p.Verify(attempt));
+
+    /// <summary>Verifies on a worker (PBKDF2 takes about half a second); the lock itself changes back on the caller's context.</summary>
+    public async Task<bool> TryUnlockAsync(string attempt)
     {
-        if (pin() is not { } p || !p.Verify(attempt)) return false;
+        var p = pin();
+        return Unlock(p != null && await Task.Run(() => p.Verify(attempt)));
+    }
+
+    private bool Unlock(bool verified)
+    {
+        if (!verified) return false;
         _unlocked = true;
         Touch();
         return true;

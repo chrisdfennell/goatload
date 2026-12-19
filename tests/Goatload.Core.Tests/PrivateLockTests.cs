@@ -79,6 +79,16 @@ public sealed class PrivateLockTests
         Assert.True(l.IsUnlocked);
     }
 
+    [Fact]
+    public async Task TryUnlockAsync_RightPinUnlocks_WrongStaysLocked()
+    {
+        var (l, _) = Make();
+        Assert.False(await l.TryUnlockAsync("9999"));
+        Assert.False(l.IsUnlocked);
+        Assert.True(await l.TryUnlockAsync("1234"));
+        Assert.True(l.IsUnlocked);
+    }
+
     [Theory]
     [InlineData(true, "All", true, false)]
     [InlineData(true, "Private", false, false)]

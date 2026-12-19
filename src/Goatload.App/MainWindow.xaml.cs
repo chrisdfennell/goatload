@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Shell;
 using Goatload.Core.Private;
 using Goatload.Core.Setup;
@@ -14,6 +16,8 @@ public partial class MainWindow : Window
 {
     private readonly App _app;
     public MainViewModel Model { get; } = new();
+    /// <summary>The sidebar item to go back to when the Private node is picked but stays locked.</summary>
+    private ListBoxItem? _lastView;
 
     public MainWindow(App app)
     {
@@ -30,6 +34,28 @@ public partial class MainWindow : Window
             if (e.PropertyName is nameof(MainViewModel.Selected) or nameof(MainViewModel.TotalSpeed)) RefreshLog();
         };
         InputBindings.Add(new KeyBinding(new RelayCommand(() => _app.ShowAddUrl()), Key.N, ModifierKeys.Control));
+
+        // Relock on minimize and on any hide (closing to the tray included).
+        StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) _app.PrivateLock.Lock(); };
+        IsVisibleChanged += (_, _) => { if (!IsVisible) _app.PrivateLock.Lock(); };
+        _app.PrivateLock.Locked += OnPrivateLocked;
+        ShowPrivateNode();
+    }
+
+    private void OnPrivateLocked()
+    {
+        Model.PrivateUnlocked = false; // drops a private selection, so the details pane empties
+        if (Model.SelectedView == "Private") Sidebar.SelectedItem = AllItem;
+        ShowPrivateNode();
+    }
+
+    /// <summary>Lock glyph and label: open while unlocked, closed while locked, an offer to set up when there's no PIN yet.</summary>
+    public void ShowPrivateNode()
+    {
+        var unlocked = Model.PrivateUnlocked;
+        PrivateGlyph.Data = (Geometry)FindResource(unlocked ? "IconUnlock" : "IconLock");
+        PrivateGlyph.SetResourceReference(Shape.FillProperty, unlocked ? "Hay" : "TextDim");
+        PrivateLabel.Text = _app.PrivateConfig == null ? "Set up private mode" : "Private";
     }
 
     // Closing the window keeps Goatload in the tray.
@@ -50,7 +76,53 @@ public partial class MainWindow : Window
 
     private void Sidebar_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (Sidebar.SelectedItem is ListBoxItem { Tag: string view }) Model.SelectedView = view;
+        if (Sidebar.SelectedItem is not ListBoxItem { Tag: string view } item) return;
+        if (view != "Private" || _app.PrivateLock.IsUnlocked)
+        {
+            _lastView = item;
+            Model.SelectedView = view;
+            return;
+        }
+        // Locked (or not set up): the list stays on the previous view; the prompt runs once this selection change is done.
+        Dispatcher.BeginInvoke(() =>
+        {
+            Sidebar.SelectedItem = _lastView ?? AllItem;
+            if (_app.PrivateConfig == null) _app.EnsurePrivateSetup(this);
+            else if (PinWindow.Unlock(this, _app.PrivateLock))
+            {
+                Model.PrivateUnlocked = true;
+                Sidebar.SelectedItem = PrivateItem;
+            }
+            ShowPrivateNode();
+        });
+    }
+
+    // The menu is for a row under the mouse, and only a public one (a private row is already private).
+    private void List_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var onRow = e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(List, d) is ListViewItem;
+        if (!onRow || Model.Selected is not { Record: { IsPrivate: false } r })
+        {
+            e.Handled = true;
+            return;
+        }
+        MarkPrivateItem.IsEnabled = r.Status is DownloadStatus.Finished or DownloadStatus.Paused or DownloadStatus.Queued
+            or DownloadStatus.Failed or DownloadStatus.Expired;
+    }
+
+    private async void MarkPrivate_Click(object sender, RoutedEventArgs e)
+    {
+        if (Model.Selected is not { Record: { IsPrivate: false } r } || !_app.EnsurePrivateSetup(this)) return;
+        try { await _app.Manager.MarkPrivateAsync(r.Id, _app.PrivateConfig!.Folder); }
+        catch (InvalidOperationException)
+        {
+            GoatDialog.Problem(this, "Pause it first", "A download that's running can't be marked private. Pause it, then try again.");
+        }
+        catch (Exception)
+        {
+            // Generic on purpose: the details would name the file and the private folder.
+            GoatDialog.Problem(this, "Couldn't mark it private", "Its files couldn't be moved to the private folder. Close any program using them and try again.");
+        }
     }
 
     private void Add_Click(object sender, RoutedEventArgs e) => _app.ShowAddUrl();

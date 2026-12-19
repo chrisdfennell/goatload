@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using Goatload.Core;
@@ -24,11 +25,16 @@ public partial class App : Application
     private PipeServer? _pipe;
     private DispatcherTimer? _timer;
     private DispatcherTimer? _updateTimer;
+    private DispatcherTimer? _lockTimer;
     private MainWindow? _main;
     private bool _polling;
     private bool _quitting;
 
-    public App(string[] args) => _args = args;
+    public App(string[] args)
+    {
+        _args = args;
+        PrivateLock = new PrivateLock(() => PrivateConfig?.Pin, TimeProvider.System);
+    }
 
     public static new App Current => (App)Application.Current;
     public Settings Settings { get; private set; } = new();
@@ -40,6 +46,8 @@ public partial class App : Application
     public PrivateVault Vault { get; } = new(AppPaths.Data);
     /// <summary>Null until private mode is set up (or when the vault can't be read).</summary>
     public PrivateConfig? PrivateConfig { get; private set; }
+    /// <summary>The one lock for the private section; windows listen to its Locked event.</summary>
+    public PrivateLock PrivateLock { get; }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -91,6 +99,16 @@ public partial class App : Application
                 await UpdateYtDlpAsync();
             };
             _updateTimer.Start();
+
+            // Clicks, wheel and keys in a Goatload window keep the private section open; the timer relocks it when idle.
+            // Not mouse moves: WPF fakes those after every layout pass, and the list relays out each second.
+            InputManager.Current.PreProcessInput += (_, ev) =>
+            {
+                if (ev.StagingItem.Input is MouseButtonEventArgs or MouseWheelEventArgs or KeyEventArgs && PrivateLock.IsUnlocked) PrivateLock.Touch();
+            };
+            _lockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            _lockTimer.Tick += (_, _) => _ = PrivateLock.IsUnlocked; // reading it relocks after the idle time
+            _lockTimer.Start();
 
             SetupWindow? setup = null;
             if (!Settings.FirstRunDone)
@@ -204,8 +222,9 @@ public partial class App : Application
                 if (new FileInfo(value).Length > DownloadManager.MaxTorrentBytes) throw new NotATorrentException();
                 result = await Manager.AddTorrentFileAsync(await File.ReadAllBytesAsync(value));
             }
-            if (result.AlreadyThere && result.Record.Status == DownloadStatus.PickingFiles)
-                await Manager.ReopenPickerAsync(result.Record.Id); // its picker is the row's UI
+            // Its picker is the row's UI, but a private one's shows the name and folder: not while locked.
+            if (result.AlreadyThere && result.Record.Status == DownloadStatus.PickingFiles && !(result.Record.IsPrivate && !PrivateLock.IsUnlocked))
+                await Manager.ReopenPickerAsync(result.Record.Id);
             else if (result.AlreadyThere)
             {
                 ShowMain();
@@ -274,6 +293,7 @@ public partial class App : Application
         PrivateVault.PrepareFolder(c.Folder);
         Vault.Save(c);
         PrivateConfig = c;
+        _main?.ShowPrivateNode();
     }
 
     /// <summary>True when private mode is set up; otherwise runs the setup from the private-folder step first.</summary>
@@ -317,6 +337,7 @@ public partial class App : Application
         _quitting = true;
         _timer?.Stop();
         _updateTimer?.Stop();
+        _lockTimer?.Stop();
         foreach (Window w in Windows) w.Hide();
         try { await ShutdownEnginesAsync(); }
         finally { Shutdown(); }

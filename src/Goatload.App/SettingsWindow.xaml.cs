@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Goatload.Core;
 using Goatload.Core.Files;
+using Goatload.Core.Private;
 using Goatload.Core.Setup;
 using Microsoft.Win32;
 
@@ -15,7 +16,7 @@ public partial class SettingsWindow : Window
     private readonly App _app;
     private readonly Settings _start;
     private readonly Dictionary<Category, TextBox> _folders = [];
-    private bool _saved;
+    private bool _saved, _busy, _privateShown;
 
     public SettingsWindow(App app)
     {
@@ -55,7 +56,43 @@ public partial class SettingsWindow : Window
         ShowHandlerState();
         ThemeBox.ItemsSource = Themes.Select(t => t.Label).ToList();
         ThemeBox.SelectedIndex = Math.Max(0, Array.FindIndex(Themes, t => t.Value == s.Theme));
-        Closed += (_, _) => { if (!_saved) _app.ApplyTheme(_start.Theme); };
+        foreach (var pb in new[] { OldPinBox, NewPinBox, NewPinAgainBox }) PinWindow.DigitsOnly(pb);
+        ShowPrivate();
+        _app.PrivateLock.Locked += ShowPrivate;
+        Closing += (_, e) => e.Cancel |= _busy; // not while the PIN is checked
+        Closed += (_, _) =>
+        {
+            _app.PrivateLock.Locked -= ShowPrivate;
+            OldPinBox.Clear();
+            NewPinBox.Clear();
+            NewPinAgainBox.Clear();
+            if (!_saved) _app.ApplyTheme(_start.Theme);
+        };
+    }
+
+    /// <summary>The Private section holds its fields only while unlocked; on lock it empties and collapses.</summary>
+    private void ShowPrivate()
+    {
+        var c = _app.PrivateConfig;
+        _privateShown = c != null && _app.PrivateLock.IsUnlocked;
+        PrivatePanel.Visibility = _privateShown ? Visibility.Visible : Visibility.Collapsed;
+        PrivateLockedText.Visibility = _privateShown ? Visibility.Collapsed : Visibility.Visible;
+        if (c == null) PrivateLockedText.Text = "Set up private mode from Private in the main window.";
+        SitesBox.Text = _privateShown ? string.Join(Environment.NewLine, c!.Sites) : "";
+        PrivateFolderBox.Text = _privateShown ? c!.Folder : "";
+        SitesError.Visibility = Visibility.Collapsed;
+        OldPinBox.Clear();
+        NewPinBox.Clear();
+        NewPinAgainBox.Clear();
+    }
+
+    /// <summary>The PIN change's own checks (the old PIN is verified later, off the UI thread); null when fine or unchanged.</summary>
+    private string? PinChangeError()
+    {
+        if (OldPinBox.Password.Length + NewPinBox.Password.Length + NewPinAgainBox.Password.Length == 0) return null;
+        if (OldPinBox.Password.Length == 0) return "Type the old PIN to change it.";
+        if (!PinHash.IsValidPin(NewPinBox.Password)) return "The new PIN is 4 to 8 digits.";
+        return NewPinBox.Password == NewPinAgainBox.Password ? null : "The two new PINs don't match.";
     }
 
     private string SelectedTheme => Themes[Math.Max(0, ThemeBox.SelectedIndex)].Value;
@@ -66,10 +103,13 @@ public partial class SettingsWindow : Window
         if (IsLoaded) _app.ApplyTheme(SelectedTheme);
     }
 
-    private void BrowseRoot_Click(object sender, RoutedEventArgs e)
+    private void BrowseRoot_Click(object sender, RoutedEventArgs e) => Browse(RootBox);
+    private void BrowsePrivate_Click(object sender, RoutedEventArgs e) => Browse(PrivateFolderBox);
+
+    private void Browse(TextBox box)
     {
-        var dlg = new OpenFolderDialog { InitialDirectory = Directory.Exists(RootBox.Text) ? RootBox.Text : null };
-        if (dlg.ShowDialog(this) == true) RootBox.Text = dlg.FolderName;
+        var dlg = new OpenFolderDialog { InitialDirectory = Directory.Exists(box.Text.Trim()) ? box.Text.Trim() : null };
+        if (dlg.ShowDialog(this) == true) box.Text = dlg.FolderName;
     }
 
     private void ShowHandlerState()
@@ -127,6 +167,41 @@ public partial class SettingsWindow : Window
         var btPort = Int(PortBox, 1024, 65535, "BitTorrent port");
         if (error != null) { ErrorText.Text = error; return; }
 
+        // Private: only while its section shows (it empties when the lock closes, so there'd be nothing to save).
+        var priv = _privateShown ? _app.PrivateConfig : null;
+        if (priv != null)
+        {
+            var (sites, bad) = PrivateSites.ParseLines(SitesBox.Text);
+            SitesError.Text = SetupWindow.BadSitesText(bad) ?? "";
+            SitesError.Visibility = bad.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var folder = PrivateFolderBox.Text.Trim();
+            error = bad.Count > 0 ? "Fix the private sites marked in red."
+                : !Path.IsPathFullyQualified(folder) ? "The private folder needs a full path, like D:\\Goatload Private."
+                : !PrivateFolderCheck.IsOutside(folder, KnownFolders.Downloads()) ? "Pick a private folder outside your Downloads folder."
+                : !PrivateFolderCheck.IsOutside(folder, root) ? "Pick a private folder outside the download root."
+                : PinChangeError();
+            if (error != null) { ErrorText.Text = error; return; }
+            priv = priv with { Folder = folder, Sites = sites };
+            if (NewPinBox.Password.Length > 0)
+            {
+                var (oldPin, newPin, current) = (OldPinBox.Password, NewPinBox.Password, priv.Pin);
+                _busy = true;
+                IsEnabled = false;
+                try
+                {
+                    // 600k PBKDF2 rounds each: off the UI thread.
+                    if (!await Task.Run(() => current.Verify(oldPin))) error = "The old PIN isn't right.";
+                    else priv = priv with { Pin = await Task.Run(() => PinHash.Create(newPin)) };
+                }
+                finally
+                {
+                    _busy = false;
+                    IsEnabled = true;
+                }
+                if (error != null) { ErrorText.Text = error; OldPinBox.Clear(); return; }
+            }
+        }
+
         // A new port only takes once aria2 starts again.
         var restart = false;
         if (btPort != _start.BtPort)
@@ -160,6 +235,7 @@ public partial class SettingsWindow : Window
         IsEnabled = false;
         try
         {
+            if (priv != null) _app.SavePrivateConfig(priv);
             _app.SaveSettings(s);
             Autostart.Set(Registry.CurrentUser, s.StartWithWindows, Environment.ProcessPath!);
             await _app.ApplyEngineSettingsAsync(s);

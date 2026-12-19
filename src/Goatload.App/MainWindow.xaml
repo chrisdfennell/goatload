@@ -45,7 +45,7 @@
                 <ListBox x:Name="Sidebar" Background="Transparent" BorderThickness="0" Padding="0,10,0,0"
                          ItemContainerStyle="{StaticResource SideItem}" SelectionChanged="Sidebar_SelectionChanged"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBoxItem Tag="All" IsSelected="True"><TextBlock Text="All" Style="{StaticResource Body}" /></ListBoxItem>
+                    <ListBoxItem x:Name="AllItem" Tag="All" IsSelected="True"><TextBlock Text="All" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem Tag="Downloading"><TextBlock Text="Downloading" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem Tag="Finished"><TextBlock Text="Finished" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem Tag="Seeding"><TextBlock Text="Seeding" Style="{StaticResource Body}" /></ListBoxItem>
@@ -60,6 +60,18 @@
                     <ListBoxItem Tag="Video"><TextBlock Text="Video" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem Tag="Torrents"><TextBlock Text="Torrents" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem Tag="Other"><TextBlock Text="Other" Style="{StaticResource Body}" /></ListBoxItem>
+                    <!-- Never a count here: how many private downloads there are is private too. -->
+                    <ListBoxItem x:Name="PrivateItem" Tag="Private" Margin="0,14,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <!-- A fixed 16-unit frame so the closed and open locks line up. -->
+                            <Viewbox Width="13" Height="13" Margin="0,0,8,1" VerticalAlignment="Center">
+                                <Canvas Width="16" Height="16">
+                                    <Path x:Name="PrivateGlyph" Fill="{DynamicResource TextDim}" />
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock x:Name="PrivateLabel" Text="Private" Style="{StaticResource Body}" />
+                        </StackPanel>
+                    </ListBoxItem>
                 </ListBox>
             </Border>
 
@@ -73,7 +85,12 @@
                 <ListView x:Name="List" Grid.Row="0" ItemsSource="{Binding View}" SelectedItem="{Binding Selected}"
                           Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}"
                           ItemContainerStyle="{StaticResource RowStyle}" SelectionMode="Single"
-                          MouseDoubleClick="List_MouseDoubleClick" KeyDown="List_KeyDown">
+                          MouseDoubleClick="List_MouseDoubleClick" KeyDown="List_KeyDown" ContextMenuOpening="List_ContextMenuOpening">
+                    <ListView.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem x:Name="MarkPrivateItem" Header="Mark private" Tag="{StaticResource IconLock}" Click="MarkPrivate_Click" />
+                        </ContextMenu>
+                    </ListView.ContextMenu>
                     <ListView.View>
                         <GridView ColumnHeaderContainerStyle="{StaticResource HeaderStyle}">
                             <GridViewColumn Header="Name" Width="255">

@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Threading;
 using Goatload.Core;
 using Goatload.Core.Private;
@@ -28,15 +27,8 @@ public partial class SetupWindow : Window
         RootBox.Text = app.Settings.DownloadRoot;
         PrivateBox.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Goatload Private");
         Rail1Group.Visibility = _first == 1 ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var pb in new[] { PinBox, PinAgainBox })
-        {
-            pb.PreviewTextInput += (_, e) => e.Handled = !AllDigits(e.Text);
-            pb.PreviewKeyDown += (_, e) => { if (e.Key == Key.Space) e.Handled = true; }; // space skips PreviewTextInput
-            DataObject.AddPastingHandler(pb, (_, e) =>
-            {
-                if (e.SourceDataObject.GetData(DataFormats.UnicodeText) is not string s || !AllDigits(s)) e.CancelCommand();
-            });
-        }
+        PinWindow.DigitsOnly(PinBox);
+        PinWindow.DigitsOnly(PinAgainBox);
         GoTo(_first);
         Closing += (_, e) => e.Cancel = _busy;
         Closed += (_, _) =>
@@ -46,8 +38,6 @@ public partial class SetupWindow : Window
             if (!_app.Settings.FirstRunDone) _app.SaveSettings(_app.Settings with { FirstRunDone = true });
         };
     }
-
-    private static bool AllDigits(string s) => s.Length > 0 && s.All(char.IsAsciiDigit);
 
     private void GoTo(int step)
     {
@@ -91,35 +81,21 @@ public partial class SetupWindow : Window
                 if (!PinHash.IsValidPin(PinBox.Password)) return "The PIN is 4 to 8 digits.";
                 return PinBox.Password == PinAgainBox.Password ? null : "The two PINs don't match.";
             default:
-                var bad = ParseSites().Bad;
-                return bad.Count switch
-                {
-                    0 => null,
-                    1 => $"Line {bad[0]} isn't a site. Use a domain like example.com.",
-                    _ => $"Lines {string.Join(", ", bad)} aren't sites. Use a domain like example.com.",
-                };
+                return BadSitesText(PrivateSites.ParseLines(SitesBox.Text).Bad);
         }
     }
 
-    /// <summary>Normalized, de-duplicated sites, and the 1-based numbers of lines that aren't sites. Blank lines are skipped.</summary>
-    private (List<string> Sites, List<int> Bad) ParseSites()
+    /// <summary>Null when every line is a site; otherwise which lines aren't.</summary>
+    public static string? BadSitesText(List<int> bad) => bad.Count switch
     {
-        var lines = SitesBox.Text.Split('\n');
-        List<string> sites = [];
-        List<int> bad = [];
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var line = lines[i].Trim();
-            if (line.Length == 0) continue;
-            if (PrivateSites.Normalize(line) is not { } site) bad.Add(i + 1);
-            else if (!sites.Contains(site)) sites.Add(site);
-        }
-        return (sites, bad);
-    }
+        0 => null,
+        1 => $"Line {bad[0]} isn't a site. Use a domain like example.com.",
+        _ => $"Lines {string.Join(", ", bad)} aren't sites. Use a domain like example.com.",
+    };
 
     private async Task FinishAsync()
     {
-        var sites = ParseSites().Sites;
+        var sites = PrivateSites.ParseLines(SitesBox.Text).Sites;
         var folder = PrivateBox.Text.Trim();
         var root = RootBox.Text.Trim();
         _busy = true;
