@@ -30,7 +30,8 @@ public sealed class Harness : IAsyncDisposable
 
     public DownloadManager NewManager() =>
         new(Store, Aria.Client, () => Settings, TimeProvider.System,
-            new Goatload.Core.Video.VideoJobRunner(HlsFixture.YtDlp, HlsFixture.FfmpegDir, Path.Combine(Root, "tmp")));
+            new Goatload.Core.Video.VideoJobRunner(HlsFixture.YtDlp, HlsFixture.FfmpegDir, Path.Combine(Root, "tmp")),
+            Path.Combine(Root, "torrents"));
 
     public NewDownload File(string path, string name = "big.bin", RequestHeaders? headers = null) =>
         new(Server.Url(path).ToString(), null, null, name, DownloadDir, Categorizer.For(name), headers);
