@@ -256,9 +256,9 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
 
     /// <summary>
     /// The picker's Start (or Later, with start false): the chosen files go to <paramref name="dir"/>, or to
-    /// "dir\Name (2)" when "dir\Name" already exists, so nothing old is touched.
+    /// "dir\Name (2)" when "dir\Name" already exists, so nothing old is touched. <paramref name="isPrivate"/> true makes the row private.
     /// </summary>
-    public Task StartTorrentAsync(long id, IReadOnlyList<int> selected, string dir, bool start) => Locked(async () =>
+    public Task StartTorrentAsync(long id, IReadOnlyList<int> selected, string dir, bool start, bool isPrivate = false) => Locked(async () =>
     {
         if (selected.Count == 0) throw new ArgumentException("No files selected", nameof(selected));
         if (store.Get(id) is not { Status: DownloadStatus.PickingFiles } r || !_gidById.TryGetValue(id, out var gid)) return;
@@ -275,8 +275,10 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         {
             Dir = jobDir, SelectedFiles = string.Join(",", picked), TotalBytes = total,
             Status = start ? DownloadStatus.Queued : DownloadStatus.Paused,
+            IsPrivate = r.IsPrivate || isPrivate,
         };
         store.Update(r);
+        if (isPrivate) store.TruncateWal(); // older WAL frames still hold the public name
         try { await SendTorrentAsync(r, pause: !start); }
         catch (Exception e) when (e is Aria2Exception or IOException) { store.Update(r with { Status = DownloadStatus.Failed, Error = e.Message }); }
     });

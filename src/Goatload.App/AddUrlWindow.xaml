@@ -25,7 +25,7 @@
 
             <TextBlock Grid.Row="0" Text="URLs" Style="{StaticResource Stamp}" VerticalAlignment="Top" Margin="0,5,0,0" />
             <TextBox x:Name="UrlBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Height="120" AcceptsReturn="True" TextWrapping="NoWrap"
-                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,10" />
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,10" TextChanged="UrlBox_TextChanged" />
 
             <TextBlock Grid.Row="1" Text="Category" Style="{StaticResource Stamp}" VerticalAlignment="Center" />
             <ComboBox x:Name="CategoryBox" Grid.Row="1" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,0,0,10" />
@@ -37,10 +37,13 @@
         <TextBlock Text="Empty folder = each category's own folder." Foreground="{DynamicResource TextDim}" Margin="104,0,20,0" />
         <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Barn}" Margin="104,6,20,0" Visibility="Collapsed" TextWrapping="Wrap" />
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12,20,18">
-            <Button Style="{StaticResource PlainButton}" Content="Cancel" IsCancel="True" Click="Cancel_Click" />
-            <Button Style="{StaticResource PlainButton}" Content="Later" Margin="8,0,0,0" Click="Later_Click" ToolTip="Add them paused" />
-            <Button Style="{StaticResource PrimaryButton}" Content="Start" Margin="8,0,0,0" Click="Start_Click" />
-        </StackPanel>
+        <DockPanel Margin="20,12,20,18">
+            <CheckBox x:Name="PrivateBox" Style="{StaticResource PrivateToggle}" Content="Private" Click="PrivateBox_Click" Checked="PrivateBox_Changed" Unchecked="PrivateBox_Changed" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource PlainButton}" Content="Cancel" IsCancel="True" Click="Cancel_Click" />
+                <Button Style="{StaticResource PlainButton}" Content="Later" Margin="8,0,0,0" Click="Later_Click" ToolTip="Add them paused" />
+                <Button Style="{StaticResource PrimaryButton}" Content="Start" Margin="8,0,0,0" Click="Start_Click" />
+            </StackPanel>
+        </DockPanel>
     </StackPanel>
 </Window>

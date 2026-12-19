@@ -45,10 +45,13 @@
 
         <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Barn}" Margin="104,0,20,0" Visibility="Collapsed" TextWrapping="Wrap" />
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12,20,18">
-            <Button Style="{StaticResource PlainButton}" Content="Cancel" IsCancel="True" Click="Cancel_Click" />
-            <Button Style="{StaticResource PlainButton}" Content="Later" Margin="8,0,0,0" Click="Later_Click" ToolTip="Add it paused" />
-            <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" Content="Start" Margin="8,0,0,0" IsDefault="True" Click="Start_Click" />
-        </StackPanel>
+        <DockPanel Margin="20,12,20,18">
+            <CheckBox x:Name="PrivateBox" Style="{StaticResource PrivateToggle}" Content="Private" Checked="PrivateBox_Changed" Unchecked="PrivateBox_Changed" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource PlainButton}" Content="Cancel" IsCancel="True" Click="Cancel_Click" />
+                <Button Style="{StaticResource PlainButton}" Content="Later" Margin="8,0,0,0" Click="Later_Click" ToolTip="Add it paused" />
+                <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" Content="Start" Margin="8,0,0,0" IsDefault="True" Click="Start_Click" />
+            </StackPanel>
+        </DockPanel>
     </StackPanel>
 </Window>

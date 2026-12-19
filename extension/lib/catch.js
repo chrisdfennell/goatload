@@ -1,4 +1,5 @@
 import { shouldCatch, knownSize } from "./rules.js";
+import { classify } from "./sniff.js";
 
 const WEB = new Set(["http:", "https:", "ftp:"]);
 
@@ -23,6 +24,8 @@ export function buildCatchMessage(item, { cookies, userAgent, window, private: i
   };
 }
 
+const quiet = async (fn) => { try { await fn(); } catch { /* the item may already be gone */ } };
+
 function withTimeout(promise, ms) {
   let timer;
   return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms); })])
@@ -35,8 +38,6 @@ function withTimeout(promise, ms) {
  */
 export function createCatcher(deps) {
   const { downloads, sendNative, getCookies, getWindow, getRules, setRules, bypass, userAgent, timeoutMs = 3000 } = deps;
-  const quiet = async (fn) => { try { await fn(); } catch { /* the item may already be gone */ } };
-
   return async function onCreated(item) {
     if (item.state !== "in_progress") return;
     const url = item.finalUrl || item.url;
@@ -66,5 +67,42 @@ export function createCatcher(deps) {
     } else {
       await quiet(() => downloads.resume(item.id));
     }
+  };
+}
+
+/** The context menu: link and image hand over a file, video and page the tab's video; each also privately. */
+export const MENUS = [
+  { id: "goatload-download", title: "Download with Goatload", contexts: ["link", "image"], video: false, private: false },
+  { id: "goatload-video", title: "Download with Goatload", contexts: ["video", "page"], video: true, private: false },
+  { id: "goatload-download-private", title: "Download privately with Goatload", contexts: ["link", "image"], video: false, private: true },
+  { id: "goatload-video-private", title: "Download privately with Goatload", contexts: ["video", "page"], video: true, private: true },
+];
+
+/** Handles contextMenus.onClicked. A file Goatload doesn't accept goes to the browser, so it's never lost. */
+export function createMenuClick({ sendNative, getCookies, getWindow, setRules, bypass, download, grabVideo, userAgent }) {
+  return async function onClicked(info, tab) {
+    const menu = MENUS.find((m) => m.id === info.menuItemId);
+    if (!menu) return;
+    if (menu.video) {
+      if (!(tab?.id >= 0)) return;
+      const src = info.mediaType === "video" && /^https?:/i.test(info.srcUrl || "") ? info.srcUrl : null;
+      await grabVideo(tab.id, { clicked: src && { url: src, kind: classify(src, "") ?? "file", size: null }, isPrivate: menu.private });
+      return;
+    }
+    const url = info.linkUrl || info.srcUrl;
+    if (!url) return;
+    const item = { url, finalUrl: null, referrer: info.pageUrl || null, filename: "", totalBytes: 0, fileSize: -1, mime: null };
+    let reply = null;
+    try {
+      const [cookies, window] = await Promise.all([getCookies(url), getWindow()]);
+      reply = await sendNative(buildCatchMessage(item, { cookies, userAgent, window, private: menu.private }));
+    } catch { reply = null; }
+    if (reply?.accepted === true) {
+      if (reply.rules) await setRules(reply.rules);
+      return;
+    }
+    // Goatload didn't take it: never lose the download, let the browser have it (and not catch it again).
+    bypass.add(url);
+    await quiet(() => download(url));
   };
 }

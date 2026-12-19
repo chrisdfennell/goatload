@@ -236,7 +236,7 @@ public partial class App : Application
 
     public void ShowSettings(Window owner) => new SettingsWindow(this) { Owner = owner }.ShowDialog();
 
-    public void ShowCatchBox(CatchRequest req) => new CatchWindow(req, Manager, Settings).Show();
+    public void ShowCatchBox(CatchRequest req, bool isPrivate) => new CatchWindow(req, isPrivate, Manager, Settings).Show();
 
     public void ShowVideoBox(VideoRequest video, ScreenRect? window, bool isPrivate) =>
         new CatchWindow(video, window, isPrivate, VideoRunner, Manager, Settings).Show();
@@ -253,7 +253,7 @@ public partial class App : Application
         }
         var r = Manager.Current.FirstOrDefault(s => s.Record.Id == id)?.Record;
         if (r == null) return; // dropped before the picker came up
-        var w = new TorrentPickerWindow(id, r.FileName, r.Dir, files, Manager, Settings);
+        var w = new TorrentPickerWindow(id, r.FileName, r.Dir, r.IsPrivate, files, Manager, Settings);
         _pickers[id] = w;
         w.Closed += (_, _) => _pickers.Remove(id);
         w.Show();

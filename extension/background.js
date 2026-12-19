@@ -1,4 +1,4 @@
-import { createCatcher, buildCatchMessage } from "./lib/catch.js";
+import { createCatcher, createMenuClick, MENUS } from "./lib/catch.js";
 import { createBypass } from "./lib/bypass.js";
 import { DEFAULT_RULES } from "./lib/rules.js";
 import { classify, sizeFrom } from "./lib/sniff.js";
@@ -6,8 +6,6 @@ import { createTabStore } from "./lib/tabstore.js";
 import { buildVideoMessage, cookieUrls } from "./lib/video-message.js";
 
 const HOST = "com.goatload.host";
-const MENU_ID = "goatload-download";
-const VIDEO_MENU_ID = "goatload-video";
 const bypass = createBypass();
 
 const getRules = async () => (await chrome.storage.local.get("rules")).rules ?? DEFAULT_RULES;
@@ -115,32 +113,11 @@ async function hello() {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({ id: MENU_ID, title: "Download with Goatload", contexts: ["link", "image"] });
-  chrome.contextMenus.create({ id: VIDEO_MENU_ID, title: "Download with Goatload", contexts: ["video", "page"] });
+  for (const { id, title, contexts } of MENUS) chrome.contextMenus.create({ id, title, contexts });
   hello();
 });
 chrome.runtime.onStartup.addListener(hello);
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId === VIDEO_MENU_ID && tab?.id >= 0) {
-    const src = info.mediaType === "video" && /^https?:/i.test(info.srcUrl || "") ? info.srcUrl : null;
-    await grabVideo(tab.id, { clicked: src && { url: src, kind: classify(src, "") ?? "file", size: null } });
-    return;
-  }
-  if (info.menuItemId !== MENU_ID) return;
-  const url = info.linkUrl || info.srcUrl;
-  if (!url) return;
-  const item = { url, finalUrl: null, referrer: info.pageUrl || null, filename: "", totalBytes: 0, fileSize: -1, mime: null };
-  let reply = null;
-  try {
-    const [cookies, window] = await Promise.all([getCookies(url), getWindow()]);
-    reply = await sendNative(buildCatchMessage(item, { cookies, userAgent: navigator.userAgent, window, private: false }));
-  } catch { reply = null; }
-  if (reply?.accepted === true) {
-    if (reply.rules) await setRules(reply.rules);
-    return;
-  }
-  // Goatload didn't take it: never lose the download, let the browser have it (and not catch it again).
-  bypass.add(url);
-  chrome.downloads.download({ url }).catch(() => {});
-});
+chrome.contextMenus.onClicked.addListener(createMenuClick({
+  ...deps, grabVideo, download: (url) => chrome.downloads.download({ url }),
+}));

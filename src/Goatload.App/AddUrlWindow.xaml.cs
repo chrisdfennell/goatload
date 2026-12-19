@@ -1,6 +1,7 @@
 using System.Windows;
 using Goatload.Core.Downloads;
 using Goatload.Core.Files;
+using Goatload.Core.Private;
 using Goatload.Core.Ui;
 
 namespace Goatload.App;
@@ -9,6 +10,7 @@ public partial class AddUrlWindow : Window
 {
     private const string Auto = "Auto";
     private readonly App _app;
+    private bool _privateTouched;
 
     public AddUrlWindow(App app)
     {
@@ -24,6 +26,26 @@ public partial class AddUrlWindow : Window
         catch (System.Runtime.InteropServices.COMException) { } // clipboard busy in another app
         UrlBox.Text = string.Join(Environment.NewLine, UrlText.Extract(clip).Select(u => u.OriginalString));
         Loaded += (_, _) => { UrlBox.Focus(); UrlBox.CaretIndex = UrlBox.Text.Length; };
+    }
+
+    private bool IsPrivate => PrivateBox.IsChecked == true;
+
+    /// <summary>Until Chris flips it himself, Private follows the links: on when any is on the private list.</summary>
+    private void UrlBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (!_privateTouched)
+            PrivateBox.IsChecked = PrivateRules.DefaultPrivate(false, _app.PrivateConfig?.Sites ?? [], [.. UrlText.Extract(UrlBox.Text)]);
+    }
+
+    private void PrivateBox_Click(object sender, RoutedEventArgs e) => _privateTouched = true;
+
+    /// <summary>Moves the folder between "each category's own" (empty) and the private folder; a folder Chris typed stays.</summary>
+    private void PrivateBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (IsPrivate && !_app.EnsurePrivateSetup(this)) { PrivateBox.IsChecked = false; return; }
+        var privateFolder = _app.PrivateConfig?.Folder;
+        if (IsPrivate && FolderBox.Text.Length == 0) FolderBox.Text = PrivateRules.TargetDir(true, privateFolder!, "");
+        else if (!IsPrivate && FolderBox.Text == privateFolder) FolderBox.Text = "";
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
@@ -51,8 +73,8 @@ public partial class AddUrlWindow : Window
             {
                 var name = FileNames.FromUrl(u);
                 var category = CategoryBox.SelectedItem is Category c ? c : Categorizer.For(name);
-                var dir = folder.Length > 0 ? folder : settings.FolderFor(category);
-                await _app.Manager.AddAsync(new NewDownload(u.OriginalString, null, null, name, dir, category, null), start);
+                var dir = folder.Length > 0 ? folder : PrivateRules.TargetDir(IsPrivate, _app.PrivateConfig?.Folder ?? "", settings.FolderFor(category));
+                await _app.Manager.AddAsync(new NewDownload(u.OriginalString, null, null, name, dir, category, null, IsPrivate), start);
             }
             Close();
         }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Goatload.Core.Downloads;
 using Goatload.Core.Files;
 using Goatload.Core.Ipc;
+using Goatload.Core.Private;
 using Goatload.Core.Store;
 using Goatload.Core.Video;
 
@@ -51,38 +52,66 @@ public sealed class MessageRouter(App app)
         var resumed = await app.Manager.ResumeFromCatchAsync(req!.Url.OriginalString, req.FinalUrl?.OriginalString, headers);
         if (resumed != null)
         {
-            _ = app.Dispatcher.InvokeAsync(() => app.Tray.Notify("Resuming", resumed.FileName));
+            // A public catch can resume a private partial download: the toast must not name it.
+            var (title, body) = Notices.Resuming(resumed);
+            _ = app.Dispatcher.InvokeAsync(() => app.Tray.Notify(title, body));
             return Messages.Reply(true, true, settings);
         }
 
+        var isPrivate = PrivateRules.DefaultPrivate(req.Private, Sites, req.Url, req.FinalUrl, req.Referrer);
         if (settings.ShowCatchBox)
         {
             // Answer at once so the browser cancels its copy; the box opens on the UI thread.
-            _ = app.Dispatcher.InvokeAsync(() => app.ShowCatchBox(req));
+            _ = app.Dispatcher.InvokeAsync(() => app.ShowCatchBox(req, isPrivate && app.EnsurePrivateSetup()));
         }
-        else
+        else await AddSilentlyAsync(isPrivate, p =>
         {
             var name = req.FileName ?? FileNames.FromUrl(req.FinalUrl ?? req.Url);
             var category = Categorizer.For(name);
-            await app.Manager.AddAsync(ToNewDownload(req, name, settings.FolderFor(category), category), start: true);
-        }
+            return app.Manager.AddAsync(ToNewDownload(req, name, Dir(p, category), category, p), start: true);
+        });
         return Messages.Reply(true, true, settings);
     }
 
     private async Task<byte[]> VideoAsync(JsonElement e)
     {
-        if (!Messages.TryParseVideo(e, out var video, out var window, out var isPrivate, out var error)) return Messages.Error(error!);
+        if (!Messages.TryParseVideo(e, out var video, out var window, out var asked, out var error)) return Messages.Error(error!);
         var settings = app.Settings;
+        var isPrivate = PrivateRules.DefaultPrivate(asked, Sites, [video!.PageUrl, .. video.Streams.Select(s => s.Url)]);
         if (settings.ShowCatchBox)
-            _ = app.Dispatcher.InvokeAsync(() => app.ShowVideoBox(video!, window, isPrivate));
+            _ = app.Dispatcher.InvokeAsync(() => app.ShowVideoBox(video, window, isPrivate && app.EnsurePrivateSetup()));
         else
-            await app.Manager.AddVideoAsync(video!, DownloadManager.DefaultVideoName(video!), settings.FolderFor(Category.Video), null, start: true, isPrivate);
+            await AddSilentlyAsync(isPrivate, p =>
+                app.Manager.AddVideoAsync(video, DownloadManager.DefaultVideoName(video), Dir(p, Category.Video), null, start: true, p));
         return Messages.Reply(true, true, settings);
+    }
+
+    private IReadOnlyList<string> Sites => app.PrivateConfig?.Sites ?? [];
+
+    private string Dir(bool isPrivate, Category category) =>
+        PrivateRules.TargetDir(isPrivate, app.PrivateConfig?.Folder ?? "", app.Settings.FolderFor(category));
+
+    /// <summary>
+    /// With the catch box off the default decides. A private one before private mode is set up opens the setup first:
+    /// that waits for Chris, so the browser is answered at once and the add follows (public if the setup is closed).
+    /// </summary>
+    private async Task AddSilentlyAsync(bool isPrivate, Func<bool, Task> add)
+    {
+        if (!isPrivate || app.PrivateConfig != null)
+        {
+            await add(isPrivate);
+            return;
+        }
+        _ = app.Dispatcher.InvokeAsync(async () =>
+        {
+            try { await add(app.EnsurePrivateSetup()); }
+            catch (Exception) { GoatDialog.Problem(null, "Goatload couldn't add the download", "Try it again from the browser."); }
+        });
     }
 
     public static RequestHeaders Headers(CatchRequest req) =>
         new(req.Cookies, req.Referrer?.OriginalString, req.UserAgent);
 
-    public static NewDownload ToNewDownload(CatchRequest req, string name, string dir, Category category) =>
-        new(req.Url.OriginalString, req.FinalUrl?.OriginalString, req.Referrer?.OriginalString, name, dir, category, Headers(req), req.Private);
+    public static NewDownload ToNewDownload(CatchRequest req, string name, string dir, Category category, bool isPrivate) =>
+        new(req.Url.OriginalString, req.FinalUrl?.OriginalString, req.Referrer?.OriginalString, name, dir, category, Headers(req), isPrivate);
 }

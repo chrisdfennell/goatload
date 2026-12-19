@@ -6,6 +6,7 @@ using Goatload.Core;
 using Goatload.Core.Downloads;
 using Goatload.Core.Files;
 using Goatload.Core.Ipc;
+using Goatload.Core.Private;
 using Goatload.Core.Ui;
 using Goatload.Core.Video;
 
@@ -22,13 +23,12 @@ public partial class CatchWindow : Window
     private readonly VideoRequest? _video;
     private readonly VideoJobRunner? _runner;
     private readonly ScreenRect? _browser;
-    private readonly bool _private;
     private readonly DownloadManager _mgr;
     private readonly Settings _settings;
     private readonly CancellationTokenSource _probe = new();
     private bool _settingText, _nameEdited, _folderEdited;
 
-    public CatchWindow(CatchRequest req, DownloadManager mgr, Settings s) : this(mgr, s, req.Window, req.Private)
+    public CatchWindow(CatchRequest req, bool isPrivate, DownloadManager mgr, Settings s) : this(mgr, s, req.Window, isPrivate)
     {
         _req = req;
         HostText.Text = (req.FinalUrl ?? req.Url).Host;
@@ -58,11 +58,11 @@ public partial class CatchWindow : Window
         _mgr = mgr;
         _settings = s;
         _browser = browser;
-        _private = isPrivate;
         InitializeComponent();
         WindowLook.Attach(this);
         Mark.Data = GoatArt.Mark;
         CategoryBox.ItemsSource = Enum.GetValues<Category>();
+        PrivateBox.IsChecked = isPrivate; // the caller has run the setup when private mode was missing
         Loaded += OnLoaded;
         Closed += (_, _) => _probe.Cancel();
     }
@@ -129,11 +129,22 @@ public partial class CatchWindow : Window
         if (!_settingText) _folderEdited = true;
     }
 
-    private void CategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private bool IsPrivate => PrivateBox.IsChecked == true;
+
+    private void CategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => SetDefaultFolder();
+
+    private void PrivateBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (IsPrivate && !App.Current.EnsurePrivateSetup(this)) { PrivateBox.IsChecked = false; return; }
+        SetDefaultFolder();
+    }
+
+    /// <summary>The category's folder, or the private folder when Private is on; a folder Chris typed stays.</summary>
+    private void SetDefaultFolder()
     {
         if (_folderEdited || CategoryBox.SelectedItem is not Category c) return;
         _settingText = true;
-        FolderBox.Text = _settings.FolderFor(c);
+        FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(c));
         _settingText = false;
     }
 
@@ -161,12 +172,12 @@ public partial class CatchWindow : Window
         {
             if (_video != null)
             {
-                await _mgr.AddVideoAsync(_video, name, folder, (QualityBox.SelectedItem as QualityOption)?.Height, start, _private);
+                await _mgr.AddVideoAsync(_video, name, folder, (QualityBox.SelectedItem as QualityOption)?.Height, start, IsPrivate);
             }
             else
             {
                 var category = CategoryBox.SelectedItem is Category c ? c : Categorizer.For(name);
-                await _mgr.AddAsync(MessageRouter.ToNewDownload(_req!, name, folder, category), start);
+                await _mgr.AddAsync(MessageRouter.ToNewDownload(_req!, name, folder, category, IsPrivate), start);
             }
             Close();
         }

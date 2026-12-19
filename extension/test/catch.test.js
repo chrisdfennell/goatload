@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCatcher, buildCatchMessage } from "../lib/catch.js";
+import { createCatcher, buildCatchMessage, createMenuClick, MENUS } from "../lib/catch.js";
 import { createBypass } from "../lib/bypass.js";
 
 const big = (o = {}) => ({
@@ -147,4 +147,45 @@ test("buildCatchMessage: unknown size and name", () => {
   assert.equal(m.window, null);
   assert.equal(m.finalUrl, null);
   assert.equal(m.referrer, null);
+});
+
+function menuSetup(reply) {
+  const sent = [];
+  const grabs = [];
+  const downloads = [];
+  const onClicked = createMenuClick({
+    sendNative: async (msg) => { sent.push(msg); return reply; },
+    getCookies: async () => "sid=1",
+    getWindow: async () => null,
+    setRules: async () => {},
+    bypass: createBypass(() => 0),
+    download: async (url) => downloads.push(url),
+    grabVideo: async (tabId, o) => { grabs.push([tabId, o]); return true; },
+    userAgent: "UA/1",
+  });
+  return { onClicked, sent, grabs, downloads };
+}
+
+const menuFor = (context, isPrivate) => MENUS.find((m) => m.contexts.includes(context) && m.private === isPrivate);
+
+test("private menu sends private:true (link)", async () => {
+  const s = menuSetup({ ok: true, accepted: true });
+  await s.onClicked({ menuItemId: menuFor("link", true).id, linkUrl: "https://example.com/a.zip", pageUrl: "https://example.com/" }, { id: 4 });
+  await s.onClicked({ menuItemId: menuFor("link", false).id, linkUrl: "https://example.com/b.zip" }, { id: 4 });
+  assert.deepEqual(s.sent.map((m) => [m.type, m.url, m.private]),
+    [["catch", "https://example.com/a.zip", true], ["catch", "https://example.com/b.zip", false]]);
+  assert.match(menuFor("link", true).title, /privately/);
+});
+
+test("private menu sends private:true (page)", async () => {
+  const s = menuSetup({ ok: true, accepted: true });
+  await s.onClicked({ menuItemId: menuFor("page", true).id, pageUrl: "https://example.com/" }, { id: 4 });
+  await s.onClicked({ menuItemId: menuFor("page", false).id, pageUrl: "https://example.com/" }, { id: 4 });
+  assert.deepEqual(s.grabs, [[4, { clicked: null, isPrivate: true }], [4, { clicked: null, isPrivate: false }]]);
+});
+
+test("private menu: Goatload refuses → the browser downloads it", async () => {
+  const s = menuSetup({ ok: true, accepted: false });
+  await s.onClicked({ menuItemId: menuFor("image", true).id, srcUrl: "https://example.com/p.png" }, { id: 4 });
+  assert.deepEqual(s.downloads, ["https://example.com/p.png"]);
 });

@@ -195,6 +195,14 @@ public sealed class TorrentFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task StartTorrent_Private_MarksRowPrivate()
+    {
+        var (pub, _) = await _mgr.AddTorrentFileAsync(FakeAria2.Torrent(Hash));
+        await _mgr.StartTorrentAsync(pub.Id, [1], Path.Combine(_root, "vault"), start: false, isPrivate: true);
+        Assert.True(_store.Get(pub.Id)!.IsPrivate);
+    }
+
+    [Fact]
     public async Task StartTorrent_StopWhenFinished_SeedTimeZero()
     {
         _settings = _settings with { SeedRatio = null };

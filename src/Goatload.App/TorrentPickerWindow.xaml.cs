@@ -5,6 +5,7 @@ using Goatload.Core;
 using Goatload.Core.Aria2;
 using Goatload.Core.Downloads;
 using Goatload.Core.Files;
+using Goatload.Core.Private;
 using Goatload.Core.Torrents;
 
 namespace Goatload.App;
@@ -20,10 +21,11 @@ public partial class TorrentPickerWindow : Window
     private readonly TreeNode _root;
     private readonly DownloadManager _mgr;
     private readonly Settings _settings;
-    private bool _busy, _done;
+    private bool _busy, _done, _settingText, _folderEdited;
 
     /// <param name="jobDir">The paused job's folder: aria2's file paths are under it.</param>
-    public TorrentPickerWindow(long id, string name, string jobDir, IReadOnlyList<Aria2File> files, DownloadManager mgr, Settings s)
+    /// <param name="isPrivate">Added privately: Private starts on and stays on (a sealed row isn't made public here).</param>
+    public TorrentPickerWindow(long id, string name, string jobDir, bool isPrivate, IReadOnlyList<Aria2File> files, DownloadManager mgr, Settings s)
     {
         _id = id;
         _files = files;
@@ -36,10 +38,34 @@ public partial class TorrentPickerWindow : Window
         Tree.ItemsSource = _root.Children;
         NameText.Text = name;
         CountText.Text = files.Count == 1 ? "1 file" : $"{files.Count} files";
-        FolderBox.Text = s.FolderFor(Category.Torrents);
+        PrivateBox.IsChecked = isPrivate;
+        PrivateBox.IsEnabled = !isPrivate;
+        SetDefaultFolder();
         UpdateSelected();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         Loaded += (_, _) => Activate();
+    }
+
+    private bool IsPrivate => PrivateBox.IsChecked == true;
+
+    private void PrivateBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (IsPrivate && !App.Current.EnsurePrivateSetup(this)) { PrivateBox.IsChecked = false; return; }
+        SetDefaultFolder();
+    }
+
+    private void FolderBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (!_settingText) _folderEdited = true;
+    }
+
+    /// <summary>The Torrents folder, or the private folder when Private is on; a folder Chris typed stays.</summary>
+    private void SetDefaultFolder()
+    {
+        if (_folderEdited) return;
+        _settingText = true;
+        FolderBox.Text = PrivateRules.TargetDir(IsPrivate, App.Current.PrivateConfig?.Folder ?? "", _settings.FolderFor(Category.Torrents));
+        _settingText = false;
     }
 
     private void UpdateSelected()
@@ -79,7 +105,7 @@ public partial class TorrentPickerWindow : Window
             return;
         }
         var picked = FileTree.Selected(_root);
-        await RunAsync(() => _mgr.StartTorrentAsync(_id, picked, folder, start), "Couldn't add the torrent");
+        await RunAsync(() => _mgr.StartTorrentAsync(_id, picked, folder, start, IsPrivate), "Couldn't add the torrent");
     }
 
     private async Task RunAsync(Func<Task> action, string problem)
