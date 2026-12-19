@@ -2,6 +2,11 @@
 #ifndef Version
   #error Pass /DVersion=<x.y.z> (scripts/build-installer.ps1 does)
 #endif
+; The AMO-signed Firefox add-on (docs/stores.md). Shipped and offered only when the file is there.
+#define FirefoxXpi "firefox\goatload.xpi"
+#if FileExists(AddBackslash(SourcePath) + FirefoxXpi)
+  #define HasFirefoxXpi
+#endif
 
 [Setup]
 AppId={{8C40E117-5240-4868-BACC-18196BB0E776}
@@ -35,6 +40,9 @@ Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recurse
 ; Same layout as install-local.ps1: ToolPaths searches {app}\tools, and YtDlpUpdate.IsOurs treats it as ours.
 Source: "..\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\extension\*"; DestDir: "{app}\extension"; Excludes: "\test,\scripts,\package.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifdef HasFirefoxXpi
+Source: "{#FirefoxXpi}"; DestDir: "{app}\firefox"; Flags: ignoreversion
+#endif
 
 [Icons]
 Name: "{userprograms}\Goatload"; Filename: "{app}\Goatload.exe"; WorkingDir: "{app}"; Comment: "Goatload download manager"
@@ -42,6 +50,10 @@ Name: "{userprograms}\Goatload"; Filename: "{app}\Goatload.exe"; WorkingDir: "{a
 [Run]
 ; --setup runs in [Code] (CurStepChanged) so a failed registration is reported, not swallowed.
 Filename: "{app}\Goatload.exe"; Parameters: "--tray"; Description: "Start Goatload"; Flags: nowait postinstall
+#ifdef HasFirefoxXpi
+; Firefox no longer installs add-ons named in the registry (since 74), so it opens the file and asks Chris.
+Filename: "{code:FirefoxExe}"; Parameters: """{app}\firefox\goatload.xpi"""; Description: "Add Goatload to Firefox"; Flags: nowait postinstall skipifsilent; Check: HasFirefox
+#endif
 
 [UninstallRun]
 Filename: "{app}\Goatload.exe"; Parameters: "--quit"; Flags: runhidden; RunOnceId: "QuitGoatload"
@@ -74,6 +86,21 @@ begin
   if not Result then
     SuppressibleMsgBox('Goatload needs the .NET 10 Desktop Runtime: https://dotnet.microsoft.com/download/dotnet/10.0',
       mbCriticalError, MB_OK, IDOK);
+end;
+
+// Firefox's exe from App Paths (per-user install first), or '' when Firefox isn't installed.
+function FirefoxExe(Param: String): String;
+begin
+  if not RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\firefox.exe', '', Result) then
+    if not RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\firefox.exe', '', Result) then
+      Result := '';
+  if (Result <> '') and not FileExists(Result) then
+    Result := '';
+end;
+
+function HasFirefox(): Boolean;
+begin
+  Result := FirefoxExe('') <> '';
 end;
 
 // True while a Goatload.exe, aria2c.exe or yt-dlp.exe (its daily -U can outlive Goatload) started from Dir (or below it) is running.
@@ -145,7 +172,7 @@ begin
   if WizardIsTaskSelected('handlers') then
     Params := Params + ' --handlers';
   if not Exec(ExpandConstant('{app}\Goatload.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-    SuppressibleMsgBox('Goatload was installed, but it could not register itself with Edge and Windows (exit code ' +
+    SuppressibleMsgBox('Goatload was installed, but it could not register itself with the browsers and Windows (exit code ' +
       IntToStr(Code) + '). Run Setup again to retry.', mbError, MB_OK, IDOK);
 end;
 
