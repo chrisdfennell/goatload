@@ -201,9 +201,9 @@ Sketch:
 ┌ Goatload ───────────────────────────────────────────── ▢ – × ┐
 │ [+ Add] [▶ Resume] [⏸ Pause] [✕ Delete] [⚙]   ↓ 48.2 MB/s     │
 ├────────────┬─────────────────────────────────────────────────┤
-│ All        │ Name                 Size    Progress   Speed ETA│
-│ Downloading│ ubuntu-26.04.iso     6.1 GB  ▓▓▓▓▓▒░░  31 MB/s 2m│
-│ Finished   │ blender-5.2.zip      412 MB  done                │
+│ All        │[–] Name              Size    Progress   Speed ETA│
+│ Downloading│[✓] ubuntu-26.04.iso  6.1 GB  ▓▓▓▓▓▒░░  31 MB/s 2m│
+│ Finished   │[ ] blender-5.2.zip   412 MB  done                │
 │ Seeding    │ ...                                              │
 │ ── types ──│                                                  │
 │ Programs   │                                                  │
@@ -213,6 +213,16 @@ Sketch:
 └────────────┴──────────────────────────────────────────────────┘
 ```
 
+- **Selecting rows:** a box at the left of each row, and one in the header that picks every row in
+  the current view or none (a dash when only some are picked). A ticked box and a selected row are
+  the same thing, so Ctrl+click, Shift+click, Ctrl+A, Space (ticks the focused row) and Esc (clears)
+  work too. The toolbar, the right-click menu (Resume, Pause, Open folder, Mark private, Delete) and
+  the Delete key act on every selected row: an action is on when at least one selected row can take
+  it and skips the rest (Resume skips finished ones, Pause stopped ones). Delete asks once ("Remove
+  5 downloads?") with the same keep-or-delete-the-files choice, naming no private download. Open
+  folder opens each folder once. Opening the file itself (Enter, double-click) is for one row.
+  The details pane shows the row when exactly one is selected, else "5 selected · 1.2 GB". The
+  selection stays through the live updates; rows a view change or the private lock hides drop out.
 - Tray icon with total speed in the tooltip; double-click opens the window; closing the window
   goes to tray.
 - Add URL dialog (paste URL(s); auto-fills from the clipboard), with folder, category, private
@@ -253,7 +263,7 @@ script or an AI assistant.
   ignore case and `Goatload.exe` is the app); the installer puts that folder on the user's PATH and takes it off at
   uninstall. If Goatload isn't running, the first command starts it in the tray, as the browser bridge does.
   - Downloads: `add <url>... [--folder] [--category] [--name] [--later]`, `list [--view]`, `show <id>`,
-    `pause <id>`, `resume <id>`, `pause-all`, `remove <id> [--delete-files]`, `open <id>`, `open-folder <id>`.
+    `pause <id>...`, `resume <id>...`, `pause-all`, `remove <id>... [--delete-files]`, `open <id>`, `open-folder <id>`.
   - `video add <page> [--quality 1080|best]`, `video qualities <page>`.
   - `torrent add <magnet|file>`, `torrent files <id>`, `torrent start <id> [--files 1,3]`, `torrent cancel <id>`,
     `torrent links`, `torrent claim-links`.

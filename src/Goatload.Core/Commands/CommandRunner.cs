@@ -44,8 +44,8 @@ public sealed class CommandRunner
             ["add"] = AddAsync,
             ["list"] = ListAsync,
             ["show"] = ShowAsync,
-            ["pause"] = c => OnRow(c, r => _host.Manager.PauseAsync(r.Id), "Paused"),
-            ["resume"] = c => OnRow(c, r => _host.Manager.ResumeAsync(r.Id), "Resumed"),
+            ["pause"] = c => OnRows(c, r => _host.Manager.PauseAsync(r.Id), "Paused"),
+            ["resume"] = c => OnRows(c, r => _host.Manager.ResumeAsync(r.Id), "Resumed"),
             ["pause-all"] = PauseAllAsync,
             ["remove"] = RemoveAsync,
             ["open"] = OpenAsync,
@@ -200,6 +200,19 @@ public sealed class CommandRunner
         return (await VisibleAsync(c)).FirstOrDefault(r => r.Id == id) ?? throw new CommandException(CommandError.NotFound, $"There's no download {id}.");
     }
 
+    /// <summary>Every download the <c>id</c> list names, or NotFound for the first one this request can't see (before anything is done).</summary>
+    private async Task<IReadOnlyList<DownloadRecord>> FindAllAsync(Call c)
+    {
+        var visible = (await VisibleAsync(c)).ToDictionary(r => r.Id);
+        return [.. c.Args.Ints("id").Distinct().Select(id => visible.GetValueOrDefault(id)
+            ?? throw new CommandException(CommandError.NotFound, $"There's no download {id}."))];
+    }
+
+    /// <summary>"3", "3 and 4", "3, 4 and 7".</summary>
+    private static string IdList(IReadOnlyList<DownloadRecord> rows) =>
+        rows.Count == 1 ? rows[0].Id.ToString(CultureInfo.InvariantCulture)
+            : string.Join(", ", rows.SkipLast(1).Select(r => r.Id)) + " and " + rows[^1].Id;
+
     private DownloadSnapshot? Live(long id) => _host.Manager.Current.FirstOrDefault(s => s.Record.Id == id);
 
     // ---- downloads
@@ -223,11 +236,11 @@ public sealed class CommandRunner
         return o;
     }
 
-    private async Task<JsonNode?> OnRow(Call c, Func<DownloadRecord, Task> act, string done)
+    private async Task<JsonNode?> OnRows(Call c, Func<DownloadRecord, Task> act, string done)
     {
-        var r = await FindAsync(c);
-        await act(r);
-        return Message($"{done} {r.Id}.");
+        var rows = await FindAllAsync(c);
+        foreach (var r in rows) await act(r);
+        return Message($"{done} {IdList(rows)}.");
     }
 
     private async Task<JsonNode?> PauseAllAsync(Call c)
@@ -243,11 +256,19 @@ public sealed class CommandRunner
 
     private async Task<JsonNode?> RemoveAsync(Call c)
     {
-        var r = await FindAsync(c);
-        var left = await _host.Manager.DeleteAsync(r.Id, c.Args.Flag("delete-files"));
-        var o = Message(left.Count == 0 ? $"Removed {r.Id}."
-            : $"Removed {r.Id} from the list, but another program has some of its files open. Close it and delete them yourself.");
-        if (!r.IsPrivate && left.Count > 0) o["filesLeft"] = new JsonArray([.. left.Select(f => (JsonNode)f!)]);
+        var rows = await FindAllAsync(c);
+        var left = new List<string>();
+        var anyLeft = false;
+        foreach (var r in rows)
+        {
+            var l = await _host.Manager.DeleteAsync(r.Id, c.Args.Flag("delete-files"));
+            anyLeft |= l.Count > 0;
+            if (!r.IsPrivate) left.AddRange(l); // a private download's paths are never named
+        }
+        var ids = IdList(rows);
+        var o = Message(!anyLeft ? $"Removed {ids}."
+            : $"Removed {ids} from the list, but another program has some of {(rows.Count == 1 ? "its" : "their")} files open. Close it and delete them yourself.");
+        if (left.Count > 0) o["filesLeft"] = new JsonArray([.. left.Select(f => (JsonNode)f!)]);
         return o;
     }
 

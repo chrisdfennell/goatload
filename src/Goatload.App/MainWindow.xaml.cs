@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -10,6 +11,7 @@ using Goatload.Core.Downloads;
 using Goatload.Core.Private;
 using Goatload.Core.Setup;
 using Goatload.Core.Store;
+using Goatload.Core.Ui;
 
 namespace Goatload.App;
 
@@ -107,23 +109,56 @@ public partial class MainWindow : Window
         ShowPrivateNode();
     }
 
-    // The menu is for a row under the mouse, and only a public one (a private row is already private).
+    /// <summary>Selects just this row (the list tells the model) and brings it into view.</summary>
+    public void SelectOnly(DownloadRow row)
+    {
+        List.SelectedItem = row;
+        List.ScrollIntoView(row);
+    }
+
+    private void List_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        Model.SetSelection(List.SelectedItems.Cast<DownloadRow>());
+
+    // The header box: everything in view, or (when that's already so) nothing.
+    private void SelectAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (Model.HeaderCheck == true) List.UnselectAll();
+        else List.SelectAll();
+        // The click toggled the box itself; the selection decides what it shows.
+        ((CheckBox)sender).GetBindingExpression(ToggleButton.IsCheckedProperty)?.UpdateTarget();
+    }
+
+    // Space ticks or clears the focused row's box, as a click on it would; with Shift or Ctrl it keeps the list's own meaning.
+    private void List_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && e.OriginalSource is ListViewItem item)
+        {
+            item.IsSelected = !item.IsSelected;
+            e.Handled = true;
+        }
+    }
+
+    // The menu is for the selected rows, opened on one of them; Mark private only where there's a public one.
     private void List_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         var onRow = e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(List, d) is ListViewItem;
-        if (!onRow || Model.Selected is not { Record: { IsPrivate: false } r })
+        if (!onRow || Model.SelectedRows.Count == 0)
         {
             e.Handled = true;
             return;
         }
-        MarkPrivateItem.IsEnabled = r.Status is DownloadStatus.Finished or DownloadStatus.Paused or DownloadStatus.Queued
-            or DownloadStatus.Failed or DownloadStatus.Expired;
+        MarkPrivateItem.Visibility = Model.SelectedRows.Any(r => !r.Record.IsPrivate) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void MarkPrivate_Click(object sender, RoutedEventArgs e)
     {
-        if (Model.Selected is not { Record: { IsPrivate: false } r } || !_app.EnsurePrivateSetup(this, ask: false)) return;
-        try { await _app.Manager.MarkPrivateAsync(r.Id, _app.PrivateConfig!.Folder); }
+        var rows = Model.SelectedRows.Where(r => Selection.CanMarkPrivate(r.Record)).ToList();
+        if (rows.Count == 0 || !_app.EnsurePrivateSetup(this, ask: false)) return;
+        // shortcut: stops at the first one that fails (those before it are moved), with that one's message; per-row results if it matters.
+        try
+        {
+            foreach (var r in rows) await _app.Manager.MarkPrivateAsync(r.Id, _app.PrivateConfig!.Folder);
+        }
         catch (InvalidOperationException)
         {
             GoatDialog.Problem(this, "Pause it first", "A download that's running can't be marked private. Pause it, then try again.");
@@ -142,46 +177,64 @@ public partial class MainWindow : Window
     private void Add_Click(object sender, RoutedEventArgs e) => _app.ShowAddUrl();
     private void Settings_Click(object sender, RoutedEventArgs e) => _app.ShowSettings(this);
 
+    // Each skips the selected rows it doesn't apply to (Resume skips finished ones, Pause stopped ones).
     private async void Resume_Click(object sender, RoutedEventArgs e)
     {
-        if (Model.Selected is { } row) await _app.Manager.ResumeAsync(row.Id);
+        foreach (var row in Model.SelectedRows.Where(r => Selection.CanResume(r.Record)).ToList()) await _app.Manager.ResumeAsync(row.Id);
     }
 
     private async void Pause_Click(object sender, RoutedEventArgs e)
     {
-        if (Model.Selected is { } row) await _app.Manager.PauseAsync(row.Id);
+        foreach (var row in Model.SelectedRows.Where(r => Selection.CanPause(r.Record)).ToList()) await _app.Manager.PauseAsync(row.Id);
     }
 
     private async void Delete_Click(object sender, RoutedEventArgs e) => await DeleteSelectedAsync();
 
     private async Task DeleteSelectedAsync()
     {
-        if (Model.Selected is not { } row) return;
-        var priv = row.Record.IsPrivate;
-        var answer = GoatDialog.Ask(this, "Remove this download?",
-            "It comes off the list. The file stays on your disk unless you delete it too.",
-            priv ? "A private download" : row.Record.FileName,
+        var rows = Model.SelectedRows.ToList();
+        if (rows.Count == 0) return;
+        var one = rows.Count == 1;
+        var answer = GoatDialog.Ask(this, Selection.RemoveTitle(rows.Count),
+            one ? "It comes off the list. The file stays on your disk unless you delete it too."
+                : "They come off the list. Their files stay on your disk unless you delete them too.",
+            Selection.RemoveDetail([.. rows.Select(r => r.Record)]),
             new Choice("Cancel", IsCancel: true),
-            new Choice("Delete the file too", ChoiceLook.Danger),
+            new Choice(one ? "Delete the file too" : "Delete the files too", ChoiceLook.Danger),
             new Choice("Remove from list", ChoiceLook.Primary, IsDefault: true));
-        // The lock may have hidden the row while the box was open: then it stays.
-        if (answer is not (1 or 2) || Model.Selected != row || !Model.IsVisible(row)) return;
-        var left = await _app.Manager.DeleteAsync(row.Id, deleteFiles: answer == 1);
-        if (left.Count > 0)
-            GoatDialog.Problem(this, "Some files are still there",
-                priv
-                    ? "The download is off the list, but another program has some of its files open. Close it and delete them yourself."
-                    : "The download is off the list, but another program has these open. Close it and delete them yourself.",
-                priv ? null : string.Join(Environment.NewLine, left));
+        if (answer is not (1 or 2)) return;
+        var left = new List<string>();
+        var privateLeft = false;
+        // The lock may hide rows while the box is open or while this runs: those stay.
+        foreach (var row in rows.Where(Model.IsVisible))
+        {
+            var l = await _app.Manager.DeleteAsync(row.Id, deleteFiles: answer == 1);
+            if (row.Record.IsPrivate) privateLeft |= l.Count > 0;
+            else left.AddRange(l);
+        }
+        if (left.Count == 0 && !privateLeft) return;
+        var (gone, its) = one ? ("The download is", "its") : ("The downloads are", "their");
+        GoatDialog.Problem(this, "Some files are still there",
+            left.Count == 0
+                ? $"{gone} off the list, but another program has some of {its} files open. Close it and delete them yourself."
+                : $"{gone} off the list, but another program has these open. Close it and delete them yourself.",
+            left.Count == 0 ? null : string.Join(Environment.NewLine, left));
     }
 
     private async void Open_Click(object sender, RoutedEventArgs e) => await OpenSelectedAsync();
 
+    // One window per folder, however many of its downloads are selected.
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (Model.Selected is not { Record: var r }) return;
-        try { OpenFolder(r); }
-        catch (Exception ex) { GoatDialog.Problem(this, "Couldn't open it", "Windows has no program for it, or it is in use.", ex.Message); }
+        foreach (var r in Model.SelectedRows.Select(r => r.Record).DistinctBy(r => r.Dir).ToList())
+        {
+            try { OpenFolder(r); }
+            catch (Exception ex)
+            {
+                GoatDialog.Problem(this, "Couldn't open it", "Windows has no program for it, or it is in use.", ex.Message);
+                return;
+            }
+        }
     }
 
     public static void OpenFolder(DownloadRecord r)
@@ -217,7 +270,8 @@ public partial class MainWindow : Window
     private async void List_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Delete) await DeleteSelectedAsync();
-        else if (e.Key == Key.Enter) await OpenSelectedAsync();
+        else if (e.Key == Key.Enter) await OpenSelectedAsync(); // one row only: Selected is null while several are selected
+        else if (e.Key == Key.Escape) List.UnselectAll();
     }
 }
 

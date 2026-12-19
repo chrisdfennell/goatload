@@ -33,7 +33,7 @@ public sealed class CatalogTests
         foreach (var c in Catalog.All)
         {
             var pos = c.Args.Where(a => a.Positional).ToList();
-            Assert.All(pos.SkipLast(1), a => Assert.NotEqual(ArgType.List, a.Type));
+            Assert.All(pos.SkipLast(1), a => Assert.True(a.Type is not (ArgType.List or ArgType.IntList)));
         }
     }
 
@@ -88,7 +88,8 @@ public sealed class ArgsTests
     [Theory]
     [InlineData("pause")] // missing id
     [InlineData("pause", "x")] // not a number
-    [InlineData("pause", "1", "2")] // extra positional
+    [InlineData("show", "1", "2")] // extra positional
+    [InlineData("pause", "1", "x")] // one of several not a number
     [InlineData("pause", "1", "--bogus")]
     [InlineData("add", "https://a.test", "--folder")] // option without a value
     [InlineData("list", "--view", "nowhere")] // not a choice
@@ -97,6 +98,21 @@ public sealed class ArgsTests
         var (c, used) = Catalog.Resolve(argv);
         var e = Assert.Throws<CommandException>(() => Args.FromArgv(c!, argv[used..]));
         Assert.Equal(CommandError.Usage, e.Code);
+    }
+
+    [Fact]
+    public void Pause_resume_and_remove_take_several_ids()
+    {
+        foreach (var name in new[] { "pause", "resume", "remove" })
+        {
+            Assert.Equal([3L, 4L, 7L], Args.FromJson(Cmd(name), JsonSerializer.SerializeToElement(Args.FromArgv(Cmd(name), ["3", "4", "7"]))).Ints("id"));
+            Assert.Equal([3L, 4L], Args.FromJson(Cmd(name), Parse("""{"id":[3,"4"]}""")).Ints("id"));
+            Assert.Equal([3L, 4L], Args.FromJson(Cmd(name), Parse("""{"id":"3,4"}""")).Ints("id"));
+            Assert.Equal([5L], Args.FromJson(Cmd(name), Parse("""{"id":5}""")).Ints("id")); // one id, as before
+            Assert.Equal(CommandError.Usage, Assert.Throws<CommandException>(() => Args.FromJson(Cmd(name), Parse("""{"id":[]}"""))).Code);
+            Assert.Equal(CommandError.Usage, Assert.Throws<CommandException>(() => Args.FromJson(Cmd(name), Parse("""{"id":[1.5]}"""))).Code);
+        }
+        Assert.Equal("goatload pause <id>...", Args.Usage(Cmd("pause")));
     }
 
     [Fact]

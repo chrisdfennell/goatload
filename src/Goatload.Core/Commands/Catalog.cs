@@ -2,7 +2,7 @@ using Goatload.Core.Files;
 
 namespace Goatload.Core.Commands;
 
-public enum ArgType { Text, Int, Number, Bool, List }
+public enum ArgType { Text, Int, Number, Bool, List, IntList }
 
 /// <param name="Positional">Given in order without its name on the command line; options are given as --name value.</param>
 /// <param name="PrivateOnly">Only for the command line after <c>goatload private unlock</c>; never offered over MCP.</param>
@@ -53,6 +53,7 @@ public static class Catalog
     private static readonly string[] RowColumns = ["id", "name", "status", "progress", "sizeBytes", "speedBps", "eta"];
 
     private static Arg Id(string help = "The download's number, from goatload list.") => new("id", ArgType.Int, help, Required: true, Positional: true);
+    private static Arg Ids => new("id", ArgType.IntList, "One or more download numbers, from goatload list.", Required: true, Positional: true);
     private static Arg Folder(string help) => new("folder", ArgType.Text, help, Hint: "path");
     private static Arg Later => new("later", ArgType.Bool, "Add it paused instead of starting it.");
     private static Arg Private(string help) => new("private", ArgType.Bool, help, PrivateOnly: true);
@@ -75,13 +76,13 @@ public static class Catalog
             Private("List the private downloads instead."),
         ], Columns: RowColumns),
         new("show", "get_download", "Show one download in full, with its log.", CommandFlags.ReadOnly, [Id()]),
-        new("pause", "pause_download", "Pause a download.", CommandFlags.None, [Id()]),
-        new("resume", "resume_download", "Resume or retry a download.", CommandFlags.None, [Id()]),
+        new("pause", "pause_download", "Pause one or more downloads.", CommandFlags.None, [Ids]),
+        new("resume", "resume_download", "Resume or retry one or more downloads.", CommandFlags.None, [Ids]),
         new("pause-all", "pause_all_downloads", "Pause every running and waiting download.", CommandFlags.None, []),
-        new("remove", "remove_download", "Take a download off the list; with --delete-files its files go too.", CommandFlags.Destructive,
+        new("remove", "remove_download", "Take one or more downloads off the list; with --delete-files their files go too.", CommandFlags.Destructive,
         [
-            Id(),
-            new("delete-files", ArgType.Bool, "Delete its files from the disk as well."),
+            Ids,
+            new("delete-files", ArgType.Bool, "Delete their files from the disk as well."),
         ]),
         new("open", "open_download", "Open a finished download with its program (command line only: it can run what was downloaded).",
             CommandFlags.CliOnly, [Id()]),

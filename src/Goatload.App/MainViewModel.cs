@@ -5,6 +5,7 @@ using System.Windows.Data;
 using Goatload.Core.Downloads;
 using Goatload.Core.Files;
 using Goatload.Core.Store;
+using Goatload.Core.Ui;
 
 namespace Goatload.App;
 
@@ -88,6 +89,10 @@ public sealed class MainViewModel : Bindable
     private double _taskbarProgress;
     private bool _anyActive;
     private bool _privateUnlocked;
+    private IReadOnlyList<DownloadRow> _selectedRows = [];
+    private bool _canResume, _canPause, _canRemove, _canMarkPrivate;
+    private bool? _headerCheck = false;
+    private string? _selectionSummary;
 
     public ObservableCollection<DownloadRow> Rows { get; } = [];
     public ICollectionView View { get; }
@@ -114,15 +119,47 @@ public sealed class MainViewModel : Bindable
 
     public bool IsVisible(DownloadRow r) => Views.Visible(r.Record, SelectedView, PrivateUnlocked);
 
-    // A selection the view no longer shows is dropped, so the details pane never shows a hidden row.
+    // A selection the view no longer shows is dropped, so the details pane and the actions never reach a hidden row.
     private void Refilter()
     {
         View.Refresh();
         IsEmpty = View.IsEmpty;
-        if (Selected != null && !IsVisible(Selected)) Selected = null;
+        SetSelection(_selectedRows);
     }
 
-    public DownloadRow? Selected { get => _selected; set => Set(ref _selected, value); }
+    /// <summary>The list's selected rows (ticked boxes and highlighted rows are the same thing), newest first.</summary>
+    public IReadOnlyList<DownloadRow> SelectedRows => _selectedRows;
+
+    /// <summary>The list tells this whenever its selection changes; rows out of view never count.</summary>
+    public void SetSelection(IEnumerable<DownloadRow> rows)
+    {
+        var listed = Rows.ToHashSet();
+        _selectedRows = [.. rows.Where(r => listed.Contains(r) && IsVisible(r)).OrderByDescending(r => r.Id)];
+        RefreshSelection();
+    }
+
+    // Statuses change under a selection too (a download finishes), so this runs after every poll as well.
+    private void RefreshSelection()
+    {
+        var picked = _selectedRows.Select(r => r.Record).ToList();
+        Selected = _selectedRows.Count == 1 ? _selectedRows[0] : null;
+        CanResume = picked.Any(Selection.CanResume);
+        CanPause = picked.Any(Selection.CanPause);
+        CanRemove = picked.Count > 0;
+        CanMarkPrivate = picked.Any(Selection.CanMarkPrivate);
+        HeaderCheck = Selection.HeaderCheck(picked.Count, View.Cast<object>().Count());
+        SelectionSummary = picked.Count > 1 ? Selection.Summary(picked) : null;
+    }
+
+    /// <summary>The one selected row, for the details pane; null when none or several are selected.</summary>
+    public DownloadRow? Selected { get => _selected; private set => Set(ref _selected, value); }
+    public bool CanResume { get => _canResume; private set => Set(ref _canResume, value); }
+    public bool CanPause { get => _canPause; private set => Set(ref _canPause, value); }
+    public bool CanRemove { get => _canRemove; private set => Set(ref _canRemove, value); }
+    public bool CanMarkPrivate { get => _canMarkPrivate; private set => Set(ref _canMarkPrivate, value); }
+    public bool? HeaderCheck { get => _headerCheck; private set => Set(ref _headerCheck, value); }
+    /// <summary>"5 selected · 1.2 GB" while several rows are selected, else null.</summary>
+    public string? SelectionSummary { get => _selectionSummary; private set => Set(ref _selectionSummary, value); }
     public string TotalSpeed { get => _totalSpeed; private set => Set(ref _totalSpeed, value); }
     public bool IsEmpty { get => _isEmpty; private set => Set(ref _isEmpty, value); }
     public double TaskbarProgress { get => _taskbarProgress; private set => Set(ref _taskbarProgress, value); }
@@ -147,7 +184,11 @@ public sealed class MainViewModel : Bindable
         }
         foreach (var gone in byId.Values) Rows.Remove(gone);
         if (changedView) Refilter();
-        else IsEmpty = View.IsEmpty;
+        else
+        {
+            IsEmpty = View.IsEmpty;
+            SetSelection(_selectedRows); // drops removed rows; the rest stay selected through every refresh
+        }
 
         TotalSpeed = Units.Speed(totalSpeed);
         var active = list.Where(s => s.Record.Status == DownloadStatus.Downloading && s.Record.TotalBytes > 0).ToList();

@@ -6,6 +6,7 @@
         Title="{Binding TotalSpeed, StringFormat='Goatload  &#x2193; {0}'}"
         Width="1140" Height="640" MinWidth="720" MinHeight="400"
         WindowStartupLocation="CenterScreen">
+    <!-- Every action below works on all the selected rows; ticking a box and selecting a row are the same thing. -->
     <Window.TaskbarItemInfo>
         <TaskbarItemInfo ProgressValue="{Binding TaskbarProgress}" />
     </Window.TaskbarItemInfo>
@@ -22,9 +23,9 @@
             <TextBlock DockPanel.Dock="Left" Text="Goatload" Style="{StaticResource Stamp}" FontSize="20" Foreground="{DynamicResource Text}" VerticalAlignment="Center" Margin="0,0,18,2" />
             <Border DockPanel.Dock="Left" Width="1" Background="{DynamicResource Line}" Margin="0,10,8,10" />
             <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Content="Add" Tag="{StaticResource IconAdd}" Click="Add_Click" ToolTip="Add URLs (Ctrl+N)" />
-            <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Content="Resume" Tag="{StaticResource IconResume}" Click="Resume_Click" />
-            <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Content="Pause" Tag="{StaticResource IconPause}" Click="Pause_Click" />
-            <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Content="Delete" Tag="{StaticResource IconDelete}" Click="Delete_Click" ToolTip="Delete (Del)" />
+            <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Content="Resume" Tag="{StaticResource IconResume}" Click="Resume_Click" IsEnabled="{Binding CanResume}" />
+            <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Content="Pause" Tag="{StaticResource IconPause}" Click="Pause_Click" IsEnabled="{Binding CanPause}" />
+            <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Content="Delete" Tag="{StaticResource IconDelete}" Click="Delete_Click" IsEnabled="{Binding CanRemove}" ToolTip="Delete (Del)" />
             <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Content="Settings" Tag="{StaticResource IconSettings}" Click="Settings_Click" />
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,18,0" VerticalAlignment="Center">
                 <Path Data="{StaticResource IconDown}" Fill="{DynamicResource Hay}" Width="15" Height="15" Stretch="Uniform" Margin="0,0,8,0" />
@@ -82,17 +83,35 @@
                     <RowDefinition Height="150" MinHeight="60" />
                 </Grid.RowDefinitions>
 
-                <ListView x:Name="List" Grid.Row="0" ItemsSource="{Binding View}" SelectedItem="{Binding Selected}"
+                <ListView x:Name="List" Grid.Row="0" ItemsSource="{Binding View}" SelectionChanged="List_SelectionChanged"
                           Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}"
-                          ItemContainerStyle="{StaticResource RowStyle}" SelectionMode="Single"
-                          MouseDoubleClick="List_MouseDoubleClick" KeyDown="List_KeyDown" ContextMenuOpening="List_ContextMenuOpening">
+                          ItemContainerStyle="{StaticResource RowStyle}" SelectionMode="Extended" AutomationProperties.Name="Downloads"
+                          MouseDoubleClick="List_MouseDoubleClick" KeyDown="List_KeyDown" PreviewKeyDown="List_PreviewKeyDown"
+                          ContextMenuOpening="List_ContextMenuOpening">
                     <ListView.ContextMenu>
                         <ContextMenu>
-                            <MenuItem x:Name="MarkPrivateItem" Header="Mark private" Tag="{StaticResource IconLock}" Click="MarkPrivate_Click" />
+                            <MenuItem Header="Resume" Tag="{StaticResource IconResume}" Click="Resume_Click" IsEnabled="{Binding CanResume}" />
+                            <MenuItem Header="Pause" Tag="{StaticResource IconPause}" Click="Pause_Click" IsEnabled="{Binding CanPause}" />
+                            <MenuItem Header="Open folder" Tag="{StaticResource IconFolder}" Click="OpenFolder_Click" />
+                            <MenuItem x:Name="MarkPrivateItem" Header="Mark private" Tag="{StaticResource IconLock}" Click="MarkPrivate_Click" IsEnabled="{Binding CanMarkPrivate}" />
+                            <MenuItem Header="Delete" Tag="{StaticResource IconDelete}" Click="Delete_Click" InputGestureText="Del" />
                         </ContextMenu>
                     </ListView.ContextMenu>
                     <ListView.View>
                         <GridView ColumnHeaderContainerStyle="{StaticResource HeaderStyle}">
+                            <!-- The box is the row's selection: ticking it is a Ctrl+click. The header box picks every row in view, or none. -->
+                            <GridViewColumn Width="40">
+                                <GridViewColumn.Header>
+                                    <CheckBox IsChecked="{Binding HeaderCheck, Mode=OneWay}" Click="SelectAll_Click"
+                                              AutomationProperties.Name="Select all" ToolTip="Select all (Ctrl+A)" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListViewItem}}"
+                                                  AutomationProperties.Name="{Binding Record.FileName, StringFormat='Select {0}'}" Margin="4,0,0,0" />
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
                             <GridViewColumn Header="Name" Width="255">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate><TextBlock Text="{Binding Record.FileName}" TextTrimming="CharacterEllipsis" Margin="2,0" /></DataTemplate>
@@ -143,10 +162,10 @@
                 <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="{DynamicResource Line}" ResizeBehavior="PreviousAndNext" />
 
                 <!-- Details -->
-                <Grid Grid.Row="2" Background="{DynamicResource Panel}" DataContext="{Binding Selected}">
-                    <TextBlock Text="Pick a download to see where it comes from." Foreground="{DynamicResource TextDim}" Margin="16,12"
-                               Visibility="{Binding Converter={StaticResource NullToVis}}" />
-                    <Grid x:Name="Details" Margin="16,10,16,8" Visibility="{Binding Converter={StaticResource NotNullToVis}}">
+                <Grid Grid.Row="2" Background="{DynamicResource Panel}">
+                    <TextBlock Text="{Binding SelectionSummary, TargetNullValue='Pick a download to see where it comes from.'}" Foreground="{DynamicResource TextDim}" Margin="16,12"
+                               Visibility="{Binding Selected, Converter={StaticResource NullToVis}}" />
+                    <Grid x:Name="Details" Margin="16,10,16,8" DataContext="{Binding Selected}" Visibility="{Binding Converter={StaticResource NotNullToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="96" />
                             <ColumnDefinition Width="*" />

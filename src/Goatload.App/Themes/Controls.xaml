@@ -187,13 +187,24 @@
                 <ControlTemplate TargetType="CheckBox">
                     <StackPanel Orientation="Horizontal" Background="Transparent">
                         <Border x:Name="box" Width="16" Height="16" BorderBrush="{DynamicResource Line}" BorderThickness="1.5" CornerRadius="2" Background="{DynamicResource Panel}" VerticalAlignment="Center">
-                            <Path x:Name="tick" Data="M2.5,7.5 L6,11 L13,3.5" Stroke="{DynamicResource Hay}" StrokeThickness="2.2" Visibility="Collapsed" Margin="-1" />
+                            <Grid>
+                                <Path x:Name="tick" Data="M2.5,7.5 L6,11 L13,3.5" Stroke="{DynamicResource Hay}" StrokeThickness="2.2" Visibility="Collapsed" Margin="-1" />
+                                <!-- Mixed (null): some of what it stands for is ticked. -->
+                                <Rectangle x:Name="dash" Width="8" Height="2.2" Fill="{DynamicResource Hay}" Visibility="Collapsed" />
+                            </Grid>
                         </Border>
-                        <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" />
+                        <ContentPresenter x:Name="label" Margin="8,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="Content" Value="{x:Null}">
+                            <Setter TargetName="label" Property="Margin" Value="0" />
+                        </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="tick" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Hay}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="dash" Property="Visibility" Value="Visible" />
                             <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Hay}" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -467,7 +478,8 @@
                 <ControlTemplate TargetType="GridViewColumnHeader">
                     <Grid>
                         <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Background="{DynamicResource Bg}" Padding="8,6">
-                            <TextBlock Text="{TemplateBinding Content}" FontFamily="{StaticResource LabelFont}" FontSize="14" Foreground="{TemplateBinding Foreground}" />
+                            <!-- A presenter, not a TextBlock: the select-all column's header is a CheckBox. -->
+                            <ContentPresenter TextElement.FontFamily="{StaticResource LabelFont}" TextElement.FontSize="14" TextElement.Foreground="{TemplateBinding Foreground}" />
                         </Border>
                         <Thumb x:Name="PART_HeaderGripper" HorizontalAlignment="Right" Width="6" Margin="0,0,-3,0" Cursor="SizeWE">
                             <Thumb.Template>
@@ -482,6 +494,8 @@
 
     <Style x:Key="RowStyle" TargetType="ListViewItem">
         <Setter Property="Foreground" Value="{DynamicResource Text}" />
+        <!-- What a screen reader says for the row, instead of its type name. -->
+        <Setter Property="AutomationProperties.Name" Value="{Binding Record.FileName}" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
             <Setter.Value>
