@@ -1,0 +1,32 @@
+using Goatload.Core.Files;
+
+namespace Goatload.Core.Store;
+
+public enum DownloadKind { File, Video, Torrent }
+
+// Later milestones append values; stored as text so order never matters on disk.
+public enum DownloadStatus { Queued, Downloading, Paused, Finished, Failed, Expired }
+
+public sealed record RequestHeaders(string? Cookie, string? Referer, string? UserAgent);
+
+public sealed record DownloadRecord
+{
+    public long Id { get; init; }
+    public DownloadKind Kind { get; init; }
+    public required string Url { get; init; }
+    public string? FinalUrl { get; init; }
+    public string? PageUrl { get; init; }
+    public required string FileName { get; init; }
+    public required string Dir { get; init; }
+    public Category Category { get; init; }
+    public DownloadStatus Status { get; init; }
+    public long? TotalBytes { get; init; }
+    public long DoneBytes { get; init; }
+    public bool IsPrivate { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? FinishedAt { get; init; }
+    public string? Error { get; init; }
+    public RequestHeaders? Headers { get; init; }
+
+    public string FullPath => Path.Combine(Dir, FileName);
+}

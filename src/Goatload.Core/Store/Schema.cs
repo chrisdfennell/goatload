@@ -1,0 +1,54 @@
+using Microsoft.Data.Sqlite;
+
+namespace Goatload.Core.Store;
+
+public static class Schema
+{
+    public const int Current = 1;
+
+    public static void Migrate(SqliteConnection c)
+    {
+        Exec(c, "PRAGMA journal_mode=WAL");
+        var version = Convert.ToInt32(Scalar(c, "PRAGMA user_version"));
+        if (version < 1)
+        {
+            using var tx = c.BeginTransaction();
+            Exec(c, """
+                CREATE TABLE downloads(
+                    id INTEGER PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    final_url TEXT,
+                    page_url TEXT,
+                    file_name TEXT NOT NULL,
+                    dir TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    total_bytes INTEGER,
+                    done_bytes INTEGER NOT NULL DEFAULT 0,
+                    is_private INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    finished_at TEXT,
+                    error TEXT,
+                    headers BLOB)
+                """, tx);
+            Exec(c, "PRAGMA user_version = 1", tx);
+            tx.Commit();
+        }
+    }
+
+    private static void Exec(SqliteConnection c, string sql, SqliteTransaction? tx = null)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.Transaction = tx;
+        cmd.ExecuteNonQuery();
+    }
+
+    private static object? Scalar(SqliteConnection c, string sql)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = sql;
+        return cmd.ExecuteScalar();
+    }
+}
