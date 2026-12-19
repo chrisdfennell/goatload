@@ -13,6 +13,7 @@ public static class Aria2Fixture
     {
         var (port, secret) = Aria2Process.NewEndpoint();
         var pid = parentPid == 0 ? Environment.ProcessId : parentPid;
-        return Aria2Process.StartAsync(Aria2c, new Aria2Config(port, secret, pid, connections, maxConcurrent, speedLimitKBps));
+        return Aria2Process.StartAsync(Aria2c, new Aria2Config(port, secret, pid, connections, maxConcurrent, speedLimitKBps,
+            Aria2Process.NewEndpoint().port, Path.Combine(Path.GetTempPath(), $"goatload-dht-{Guid.NewGuid():N}.dat")));
     }
 }

@@ -74,6 +74,17 @@ public sealed class Aria2ClientTests
     }
 
     [Fact]
+    public async Task TellStatus_ParsesTorrentName()
+    {
+        var (c, h) = Make(_ => """
+            "result":{"gid":"g","status":"active","bittorrent":{"info":{"name":"Cool Album"}}}
+            """);
+        var s = await c.TellStatusAsync("g");
+        Assert.Equal("Cool Album", s.TorrentName);
+        Assert.Contains("bittorrent", h.Bodies[0]["params"]!.AsArray().Last()!.AsArray().Select(k => k!.GetValue<string>()));
+    }
+
+    [Fact]
     public async Task TellAll_UsesOneMulticall_AndFlattens()
     {
         var (c, h) = Make(_ => """

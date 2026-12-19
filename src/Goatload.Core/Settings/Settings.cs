@@ -18,6 +18,10 @@ public sealed record Settings
     public bool StartWithWindows { get; init; } = false;
     /// <summary>"Dusk" (dark) or "Hayloft" (light).</summary>
     public string Theme { get; init; } = "Dusk";
+    /// <summary>Ratio to seed to; null = stop when finished.</summary>
+    public double? SeedRatio { get; init; } = 1.0;
+    /// <summary>BitTorrent and DHT listen port, fixed so it can be forwarded.</summary>
+    public int BtPort { get; init; } = 51881;
     /// <summary>Last successful <c>yt-dlp -U</c> of the bundled copy.</summary>
     public DateTimeOffset? YtDlpLastUpdate { get; init; }
 

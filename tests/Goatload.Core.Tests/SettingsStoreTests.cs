@@ -26,6 +26,14 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Defaults_SeedRatio1_Port51881()
+    {
+        var s = new SettingsStore(_dir).Load();
+        Assert.Equal(1.0, s.SeedRatio);
+        Assert.Equal(51881, s.BtPort);
+    }
+
+    [Fact]
     public void SaveThenLoad_RoundTrips()
     {
         var store = new SettingsStore(_dir);

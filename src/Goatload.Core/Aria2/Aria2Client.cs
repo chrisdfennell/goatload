@@ -8,7 +8,7 @@ public sealed class Aria2Client(HttpClient http, int port, string secret) : IAri
 {
     private static readonly string[] StatusKeys =
         ["gid", "status", "totalLength", "completedLength", "downloadSpeed", "uploadLength", "uploadSpeed", "connections",
-         "bitfield", "numPieces", "errorCode", "errorMessage", "seeder", "infoHash", "followedBy"];
+         "bitfield", "numPieces", "errorCode", "errorMessage", "seeder", "infoHash", "followedBy", "bittorrent"];
 
     private readonly Uri _endpoint = new($"http://127.0.0.1:{port}/jsonrpc");
     private long _nextId;
@@ -111,5 +111,6 @@ public sealed class Aria2Client(HttpClient http, int port, string secret) : IAri
         (string?)n["bitfield"], (int)Num(n, "numPieces"),
         (string?)n["errorCode"], (string?)n["errorMessage"],
         (string?)n["seeder"] == "true", (string?)n["infoHash"],
-        n["followedBy"] is JsonArray fb ? fb.Select(x => (string)x!).ToList() : []);
+        n["followedBy"] is JsonArray fb ? fb.Select(x => (string)x!).ToList() : [],
+        (string?)n["bittorrent"]?["info"]?["name"]);
 }

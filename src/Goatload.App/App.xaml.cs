@@ -51,7 +51,8 @@ public partial class App : Application
             }
             var (port, secret) = Aria2Process.NewEndpoint();
             _aria = await Aria2Process.StartAsync(aria2c,
-                new Aria2Config(port, secret, Environment.ProcessId, Settings.Connections, Settings.MaxConcurrent, Settings.SpeedLimitKBps));
+                new Aria2Config(port, secret, Environment.ProcessId, Settings.Connections, Settings.MaxConcurrent, Settings.SpeedLimitKBps,
+                    Settings.BtPort, Path.Combine(AppPaths.Data, "dht.dat")));
             _store = new DownloadStore(Path.Combine(AppPaths.Data, "goatload.db"));
             Manager = new DownloadManager(_store, _aria.Client, () => Settings, TimeProvider.System, VideoRunner = NewVideoRunner());
             Manager.Changed += list => Dispatcher.InvokeAsync(() => OnChanged(list));

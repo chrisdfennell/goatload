@@ -1,6 +1,6 @@
 namespace Goatload.Core.Aria2;
 
-public sealed record Aria2Config(int RpcPort, string Secret, int ParentPid, int Connections, int MaxConcurrent, int SpeedLimitKBps);
+public sealed record Aria2Config(int RpcPort, string Secret, int ParentPid, int Connections, int MaxConcurrent, int SpeedLimitKBps, int BtPort, string DhtFile);
 
 public static class Aria2Args
 {
@@ -33,6 +33,14 @@ public static class Aria2Args
         "--summary-interval=0",
         "--console-log-level=warn",
         "--show-console-readout=false",
+        "--enable-dht=true",
+        $"--listen-port={c.BtPort}",
+        $"--dht-listen-port={c.BtPort}",
+        $"--dht-file-path={c.DhtFile}",
+        "--seed-ratio=1.0", // safe default only: each torrent gets its own seed-ratio/seed-time
+        "--bt-save-metadata=false",
+        "--bt-remove-unselected-file=false",
+        "--rpc-max-request-size=24M", // a 16 MB .torrent is ~21.4 MB as base64 in addTorrent
         "--enable-color=false", // its log goes into Goatload's details pane, not a terminal
     ];
 }

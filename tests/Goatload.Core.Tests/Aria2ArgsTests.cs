@@ -4,7 +4,7 @@ namespace Goatload.Core.Tests;
 
 public sealed class Aria2ArgsTests
 {
-    private static readonly IReadOnlyList<string> Args = Aria2Args.Build(new Aria2Config(6800, "s", 123, 16, 3, 0));
+    private static readonly IReadOnlyList<string> Args = Aria2Args.Build(new Aria2Config(6800, "s", 123, 16, 3, 0, 51881, @"C:\d\dht.dat"));
 
     [Theory]
     [InlineData("--enable-rpc=true")]
@@ -41,5 +41,16 @@ public sealed class Aria2ArgsTests
 
     [Fact]
     public void Build_SpeedLimitInKilobytes() =>
-        Assert.Contains("--max-overall-download-limit=500K", Aria2Args.Build(new Aria2Config(1, "s", 1, 4, 2, 500)));
+        Assert.Contains("--max-overall-download-limit=500K", Aria2Args.Build(new Aria2Config(1, "s", 1, 4, 2, 500, 51881, "d")));
+
+    [Theory]
+    [InlineData("--enable-dht=true")]
+    [InlineData("--listen-port=51881")]
+    [InlineData("--dht-listen-port=51881")]
+    [InlineData(@"--dht-file-path=C:\d\dht.dat")]
+    [InlineData("--seed-ratio=1.0")]
+    [InlineData("--bt-save-metadata=false")]
+    [InlineData("--bt-remove-unselected-file=false")]
+    [InlineData("--rpc-max-request-size=24M")]
+    public void Build_HasBtArgs(string arg) => Assert.Contains(arg, Args);
 }
