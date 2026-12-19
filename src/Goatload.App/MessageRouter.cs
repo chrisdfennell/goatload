@@ -35,6 +35,9 @@ public sealed class MessageRouter(App app)
                     : [];
                 _ = app.Dispatcher.InvokeAsync(() => app.OnArgs(args));
                 return Messages.Reply(true, false, app.Settings);
+            case "cmd":
+                // On the UI thread, like the windows: the private lock and the settings live there.
+                return await await app.Dispatcher.InvokeAsync(() => app.Commands.RunAsync(e));
             case "quit":
                 _ = app.Dispatcher.InvokeAsync(app.Quit);
                 return Messages.Reply(true, false, app.Settings);

@@ -10,7 +10,7 @@ namespace Goatload.App;
 
 public static class Program
 {
-    public const string MutexName = @"Local\Goatload.Instance";
+    public static string MutexName => @"Local\Goatload.Instance" + AppPaths.InstanceSuffix;
 
     [STAThread]
     public static int Main(string[] args)

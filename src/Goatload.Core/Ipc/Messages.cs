@@ -20,7 +20,7 @@ public static class Messages
     public const int MaxCookies = 16 * 1024;
     public const int MaxUserAgent = 1024;
     private const int MaxMime = 256;
-    private static readonly string[] Types = ["catch", "hello", "args", "quit", "video"];
+    private static readonly string[] Types = ["catch", "hello", "args", "quit", "video", "cmd"];
     private const int MaxStreams = 50;
     private const int MaxCookieCount = 200;
     private const int MaxTitle = 300;
