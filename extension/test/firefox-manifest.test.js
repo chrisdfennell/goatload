@@ -35,3 +35,9 @@ test("everything else is the same", () => {
     assert.deepEqual(ff[k], manifest[k], k);
   }
 });
+
+test("declares the data it hands to the Goatload app (AMO counts native messaging as transmission)", () => {
+  assert.deepEqual(ff.browser_specific_settings.gecko.data_collection_permissions, {
+    required: ["browsingActivity", "websiteActivity", "websiteContent"],
+  });
+});

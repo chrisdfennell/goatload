@@ -1,5 +1,6 @@
 import { createCatcher, createMenuClick, MENUS } from "./lib/catch.js";
 import { createBypass } from "./lib/bypass.js";
+import { resumeOrRestart } from "./lib/resume.js";
 import { DEFAULT_RULES } from "./lib/rules.js";
 import { classify, sizeFrom } from "./lib/sniff.js";
 import { createTabStore } from "./lib/tabstore.js";
@@ -28,7 +29,9 @@ async function getWindow() {
 const deps = {
   downloads: {
     pause: (id) => chrome.downloads.pause(id),
-    resume: (id) => chrome.downloads.resume(id),
+    // runtime.getBrowserInfo exists only in Firefox, whose pause/resume can fail where Chromium's can't (lib/resume.js).
+    resume: chrome.runtime.getBrowserInfo ? resumeOrRestart(chrome.downloads, bypass) : (id) => chrome.downloads.resume(id),
+    ...(chrome.runtime.getBrowserInfo && { refresh: async (id) => (await chrome.downloads.search({ id }))[0] }),
     cancel: (id) => chrome.downloads.cancel(id),
     erase: (query) => chrome.downloads.erase(query),
     setUi: (enabled) => chrome.downloads.setUiOptions?.({ enabled }),

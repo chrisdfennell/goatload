@@ -2,7 +2,7 @@
 #ifndef Version
   #error Pass /DVersion=<x.y.z> (scripts/build-installer.ps1 does)
 #endif
-; The AMO-signed Firefox add-on (docs/stores.md). Shipped and offered only when the file is there.
+; The AMO-signed Firefox add-on (docs/stores-firefox.md). Shipped and offered only when the file is there.
 #define FirefoxXpi "firefox\goatload.xpi"
 #if FileExists(AddBackslash(SourcePath) + FirefoxXpi)
   #define HasFirefoxXpi

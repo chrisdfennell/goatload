@@ -212,3 +212,33 @@ test("public menu: Goatload refuses → the browser downloads it", async () => {
   assert.deepEqual(s.downloads, ["https://example.com/p.png"]);
   assert.deepEqual(s.told, []);
 });
+
+test("Firefox: size unknown at onCreated is looked up after the pause; a small file goes back to the browser", async () => {
+  const refreshed = [];
+  const s = setup({ ok: true, accepted: true });
+  s.deps.downloads.refresh = async (id) => { refreshed.push(id); return big({ totalBytes: 1000, fileSize: 1000 }); };
+  await createCatcher(s.deps)(big({ totalBytes: -1, fileSize: -1 }));
+  assert.deepEqual(refreshed, [7]);
+  assert.deepEqual(names(s.calls), ["pause", "resume"]);
+  assert.equal(s.sent.length, 0);
+});
+
+test("Firefox: a looked-up size over the minimum is caught and sent with that size", async () => {
+  const s = setup({ ok: true, accepted: true });
+  s.deps.downloads.refresh = async () => big({ totalBytes: 3_000_000, fileSize: 3_000_000 });
+  await createCatcher(s.deps)(big({ totalBytes: -1, fileSize: -1 }));
+  assert.deepEqual(names(s.calls), ["pause", "cancel", "erase"]);
+  assert.equal(s.sent[0].fileSize, 3_000_000);
+});
+
+test("a known size or no refresh (Chromium) never looks the size up again", async () => {
+  const s = setup({ ok: true, accepted: true });
+  let refreshed = 0;
+  s.deps.downloads.refresh = async () => { refreshed++; return null; };
+  await createCatcher(s.deps)(big());
+  assert.equal(refreshed, 0);
+  const c = setup({ ok: true, accepted: true });
+  await c.onCreated(big({ totalBytes: -1, fileSize: -1 }));
+  assert.deepEqual(names(c.calls), ["pause", "cancel", "erase"]);
+  assert.equal(c.sent[0].fileSize, null);
+});
