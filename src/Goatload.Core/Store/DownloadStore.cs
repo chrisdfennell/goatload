@@ -28,6 +28,10 @@ public sealed class DownloadStore : IDisposable
         using var cmd = _c.CreateCommand();
         cmd.CommandText = "PRAGMA secure_delete=ON"; // a row turned private, or deleted, leaves no old text in freed pages
         cmd.ExecuteNonQuery();
+        // Private rows stored before v4 are still plain text: seal them once (finished rows are never written again).
+        var plain = Query("WHERE is_private = 1 AND sealed IS NULL");
+        foreach (var r in plain) Update(r);
+        if (plain.Count > 0) TruncateWal();
     }
 
     public void Dispose() => _c.Dispose();

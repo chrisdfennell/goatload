@@ -206,6 +206,37 @@ public sealed class DownloadStoreTests : IDisposable
         Assert.DoesNotContain("SECRETCOOKIE", Encoding.UTF8.GetString((byte[])cmd.ExecuteScalar()!));
     }
 
+    [Fact]
+    public void Migrate_V3ToV4_SealsPrivateRows()
+    {
+        using (var c = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            // A v3 database where M2/M3 already stored a private video and a public file, both plain.
+            cmd.CommandText = """
+                CREATE TABLE downloads(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, url TEXT NOT NULL, final_url TEXT, page_url TEXT,
+                    file_name TEXT NOT NULL, dir TEXT NOT NULL, category TEXT NOT NULL, status TEXT NOT NULL, total_bytes INTEGER,
+                    done_bytes INTEGER NOT NULL DEFAULT 0, is_private INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+                    finished_at TEXT, error TEXT, headers BLOB, streams_json TEXT, quality_height INTEGER,
+                    info_hash TEXT, torrent_file TEXT, selected_files TEXT, uploaded_bytes INTEGER NOT NULL DEFAULT 0);
+                INSERT INTO downloads(kind, url, page_url, file_name, dir, category, status, done_bytes, is_private, created_at)
+                    VALUES ('Video', 'https://example.com/v/1', 'https://example.com/v/1', 'secret-clip.mp4', 'C:\hush', 'Video', 'Finished', 42, 1, '2026-12-19T10:00:00.0000000+00:00');
+                INSERT INTO downloads(kind, url, file_name, dir, category, status, done_bytes, created_at)
+                    VALUES ('File', 'https://x.test/old.zip', 'old.zip', 'C:\dl', 'Compressed', 'Paused', 7, '2026-12-19T10:00:00.0000000+00:00');
+                PRAGMA user_version = 3;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        using var store = new DownloadStore(DbPath);
+        var rows = store.ListAll();
+        Assert.Equal(2, rows.Count);
+        var priv = rows.Single(r => r.IsPrivate);
+        Assert.Equal(("https://example.com/v/1", "secret-clip.mp4", @"C:\hush", 42L), (priv.Url, priv.FileName, priv.Dir, priv.DoneBytes));
+        Assert.Equal("https://x.test/old.zip", rows.Single(r => !r.IsPrivate).Url);
+        AssertNotOnDisk("secret-clip.mp4", "example.com", "hush");
+    }
+
     private static DownloadRecord Private() => new()
     {
         Kind = DownloadKind.Torrent, Url = "https://example.com/v/1", FinalUrl = "https://cdn.example.com/v/1", PageUrl = "https://example.com/page",
@@ -228,14 +259,19 @@ public sealed class DownloadStoreTests : IDisposable
             cmd.CommandText = "PRAGMA wal_checkpoint(FULL)";
             cmd.ExecuteNonQuery();
         }
-        foreach (var f in new[] { DbPath, DbPath + "-wal" })
+        AssertNotOnDisk("secret-clip.mp4", "https://example.com/v/1", "example.com", "hush", "secret");
+    }
+
+    /// <summary>None of the texts in the db or WAL file bytes (read while the store may still have them open).</summary>
+    private void AssertNotOnDisk(params string[] secrets)
+    {
+        foreach (var f in new[] { DbPath, DbPath + "-wal" }.Where(File.Exists))
         {
             using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var ms = new MemoryStream();
             fs.CopyTo(ms);
             var text = Encoding.UTF8.GetString(ms.ToArray());
-            foreach (var secret in new[] { "secret-clip.mp4", "https://example.com/v/1", "example.com", "hush", "secret" })
-                Assert.DoesNotContain(secret, text);
+            foreach (var secret in secrets) Assert.DoesNotContain(secret, text);
         }
     }
 
@@ -324,14 +360,6 @@ public sealed class DownloadStoreTests : IDisposable
         var id3 = store.Insert(Private() with { IsPrivate = false, Url = "https://example.org/later", FileName = "later-clip.mp4" });
         store.Update(store.Get(id3)! with { IsPrivate = true });
         store.TruncateWal();
-        foreach (var f in new[] { DbPath, DbPath + "-wal" }.Where(File.Exists))
-        {
-            using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var ms = new MemoryStream();
-            fs.CopyTo(ms);
-            var text = Encoding.UTF8.GetString(ms.ToArray());
-            foreach (var secret in new[] { "secret-clip.mp4", "https://example.com/v/1", "later-clip.mp4", "example.org/later" })
-                Assert.DoesNotContain(secret, text);
-        }
+        AssertNotOnDisk("secret-clip.mp4", "https://example.com/v/1", "later-clip.mp4", "example.org/later");
     }
 }
