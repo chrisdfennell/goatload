@@ -20,6 +20,8 @@ public static class Program
             return RunNativeHost();
         if (args.Length > 0 && args[0] is "--register-native-host" or "--unregister-native-host")
             return RegisterNativeHost(args);
+        if (args.Length > 0 && args[0] is "--register-handlers" or "--unregister-handlers")
+            return RegisterHandlers(args[0] == "--register-handlers");
         if (args.Length >= 2 && args[0] == "--export-art")
             return ExportArt(args[1]);
 
@@ -87,8 +89,28 @@ public static class Program
         }
     }
 
+    /// <summary>--register-handlers / --unregister-handlers: .torrent and magnet: for this user (HKCU).</summary>
+    private static int RegisterHandlers(bool register)
+    {
+        try
+        {
+            if (register) Handlers.Register(Registry.CurrentUser, Environment.ProcessPath!);
+            else Handlers.Unregister(Registry.CurrentUser);
+            SHChangeNotify(0x08000000, 0, 0, 0); // SHCNE_ASSOCCHANGED: Explorer re-reads associations
+            return 0;
+        }
+        catch (Exception)
+        {
+            return 1;
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(int eventId, uint flags, nint item1, nint item2);
+
     private static int PassToRunningInstance(string[] args)
     {
+        args = ArgRouter.Absolutize(args); // this process's working directory means nothing to the first instance
         var msg = args.Contains("--quit")
             ? JsonSerializer.SerializeToUtf8Bytes(new { type = "quit" })
             : JsonSerializer.SerializeToUtf8Bytes(new { type = "args", args });

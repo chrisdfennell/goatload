@@ -79,7 +79,7 @@ public partial class App : Application
             };
             _updateTimer.Start();
 
-            if (!_args.Contains("--tray")) ShowMain();
+            await RouteArgsAsync(_args);
         }
         catch (Exception ex)
         {
@@ -137,9 +137,42 @@ public partial class App : Application
         _main?.Model.Update(list, total);
     }
 
-    public void OnArgs(string[] args)
+    public async void OnArgs(string[] args) => await RouteArgsAsync(args);
+
+    /// <summary>
+    /// A magnet or .torrent goes to the torrent flow; its file picker is the UI, so a .torrent file doesn't open the
+    /// main window (a magnet does, to show "Getting info"). Anything else just shows the main window unless --tray.
+    /// </summary>
+    private async Task RouteArgsAsync(string[] args)
     {
-        if (!args.Contains("--tray")) ShowMain();
+        var (kind, value) = ArgRouter.Classify(args);
+        if (kind is not (ArgKind.Magnet or ArgKind.TorrentFile))
+        {
+            if (kind != ArgKind.Tray) ShowMain();
+            return;
+        }
+        try
+        {
+            AddTorrentResult result;
+            if (kind == ArgKind.Magnet) result = await Manager.AddMagnetAsync(value);
+            else
+            {
+                if (new FileInfo(value).Length > DownloadManager.MaxTorrentBytes) throw new NotATorrentException();
+                result = await Manager.AddTorrentFileAsync(await File.ReadAllBytesAsync(value));
+            }
+            if (result.AlreadyThere)
+            {
+                ShowMain();
+                // shortcut: the row is only selected if the current sidebar view lists it.
+                _main!.Model.Selected = _main.Model.Rows.FirstOrDefault(r => r.Id == result.Record.Id);
+            }
+            else if (kind == ArgKind.Magnet) ShowMain();
+        }
+        catch (Exception ex) when (ex is NotATorrentException or IOException or UnauthorizedAccessException)
+        {
+            GoatDialog.Problem(null, ex is NotATorrentException ? ex.Message : "Goatload couldn't read that file",
+                ex is NotATorrentException ? "Nothing was added." : ex.Message);
+        }
     }
 
     public void ShowMain()
