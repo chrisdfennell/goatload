@@ -15,8 +15,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        // Chromium starts native hosts with the caller's origin as the first argument and can't pass flags.
-        if (args.Length > 0 && (args[0].StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase) || args[0] == "--native-host"))
+        if (NativeHostRegistration.IsBrowserLaunch(args))
             return RunNativeHost();
         if (args.Length > 0 && args[0] is "--register-native-host" or "--unregister-native-host")
             return RegisterNativeHost(args);
