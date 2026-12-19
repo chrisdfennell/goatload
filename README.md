@@ -57,7 +57,7 @@ Every caught download opens this box on the screen the browser is on: name (edit
 - The extension spots video on the page (HLS `.m3u8`, DASH `.mpd`, plain `video/*` and `<video>` elements) and puts a Goatload button over the player, with a count on the toolbar icon.
 - Click it, pick a quality, and you get one `.mp4`. yt-dlp fetches it, ffmpeg joins the pieces without re-encoding, so the file is ready seconds after the download ends.
 - Highest resolution first; at the same resolution it prefers H.264/AAC so the file plays everywhere.
-- yt-dlp updates itself at most once a day, so sites that change their players keep working.
+- yt-dlp updates itself about once a day (a failed check is tried again a few hours later), so sites that change their players keep working.
 - DRM streams (Netflix and the like) can't be saved, and Goatload doesn't try.
 
 **Torrents and magnets**
@@ -120,9 +120,9 @@ Links go here and on [goatload.win](https://goatload.win) once they're approved.
 
 Everything stays on your computer. No account, no telemetry, no ads, no update check of Goatload's own.
 
-The app connects to the sites you download from, to a torrent's trackers and peers, and to GitHub at most once a day when yt-dlp checks for its own update. That's the list. The extension only talks to the app on the same PC, over the browser's native messaging channel.
+The app connects to the sites you download from, to a torrent's trackers and peers, and to GitHub when yt-dlp checks for its own update: once a day after a successful check, every six hours or so while the check keeps failing. That's the list. The extension only talks to the app on the same PC, over the browser's native messaging channel.
 
-The cookies and referrer a download needs are stored encrypted and deleted as soon as it finishes. The full policy is at [goatload.win/privacy](https://goatload.win/privacy/).
+The cookies and referrer a download needs are stored encrypted and deleted as soon as it finishes. One exception: while a video job runs, yt-dlp reads that site's cookies from a plain-text file in `%LOCALAPPDATA%\Goatload\tmp`. The file is deleted when the job ends, or at the next start if Goatload crashed. The full policy is at [goatload.win/privacy](https://goatload.win/privacy/).
 
 ## How it's put together
 
