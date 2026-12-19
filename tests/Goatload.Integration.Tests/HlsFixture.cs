@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Goatload.Core;
 
@@ -56,10 +57,13 @@ public static class HlsFixture
         var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var x in args) psi.ArgumentList.Add(x);
         using var p = Process.Start(psi)!;
-        var stdout = p.StandardOutput.ReadToEndAsync();
-        var stderr = p.StandardError.ReadToEndAsync();
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        var read = Task.WhenAll(ProcessPipes.ReadLinesAsync(p.StandardOutput, l => stdout.AppendLine(l)),
+            ProcessPipes.ReadLinesAsync(p.StandardError, l => stderr.AppendLine(l)));
         await p.WaitForExitAsync();
-        if (p.ExitCode != 0) throw new InvalidOperationException($"{Path.GetFileName(exe)} failed: {await stderr}");
-        return await stdout;
+        await read;
+        if (p.ExitCode != 0) throw new InvalidOperationException($"{Path.GetFileName(exe)} failed: {stderr}");
+        return stdout.ToString();
     }
 }
