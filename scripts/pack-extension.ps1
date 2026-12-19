@@ -1,6 +1,7 @@
 # Builds the store packages from extension\, without tests, scripts, package.json, ids.json and the dev "key",
 # then checks each zip's contents:
-#   artifacts\goatload-edge-<version>.zip     Edge Add-ons and the Chrome Web Store (the same Chromium package)
+#   artifacts\goatload-chrome-<version>.zip   Chrome Web Store  } the same Chromium package, manifest from
+#   artifacts\goatload-edge-<version>.zip     Edge Add-ons      } extension\scripts\chromium-manifest.mjs
 #   artifacts\goatload-firefox-<version>.zip  addons.mozilla.org (manifest from extension\scripts\firefox-manifest.mjs)
 #   pwsh scripts/pack-extension.ps1
 $ErrorActionPreference = 'Stop'
@@ -27,6 +28,11 @@ function Pack([string]$name, [scriptblock]$transform) {
         # Check the zip itself.
         $check = Join-Path $tmp 'check'
         Expand-Archive $out $check
+        # Stores read zip entries with "/" only; Windows PowerShell 5.1's Compress-Archive writes "\".
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($out)
+        try { $bad = @($zip.Entries.FullName | Where-Object { $_ -like '*\*' }) } finally { $zip.Dispose() }
+        if ($bad) { throw "$name zip has backslash paths ($($bad[0])); run with pwsh 7" }
         $z = Get-Content (Join-Path $check 'manifest.json') -Raw | ConvertFrom-Json
         if ($z.PSObject.Properties.Name -contains 'key') { throw "$name zip manifest still has a key" }
         foreach ($x in $dropped) { if (Test-Path (Join-Path $check $x)) { throw "$name zip contains $x" } }
@@ -38,12 +44,13 @@ function Pack([string]$name, [scriptblock]$transform) {
     finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
-Pack 'edge' {
+$chromium = {
     param($path)
-    $m = Get-Content $path -Raw | ConvertFrom-Json
-    $m.PSObject.Properties.Remove('key')
-    $m | ConvertTo-Json -Depth 20 | Set-Content $path -Encoding utf8
+    node (Join-Path $src 'scripts\chromium-manifest.mjs') $path
+    if ($LASTEXITCODE -ne 0) { throw 'chromium-manifest.mjs failed' }
 }
+Pack 'chrome' $chromium
+Pack 'edge' $chromium
 Pack 'firefox' {
     param($path)
     node (Join-Path $src 'scripts\firefox-manifest.mjs') $path
