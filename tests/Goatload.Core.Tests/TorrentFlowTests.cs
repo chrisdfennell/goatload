@@ -349,6 +349,24 @@ public sealed class TorrentFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task ReopenPicker_PickingFiles_RaisesFilesNeeded_OtherwiseNothing()
+    {
+        var id = InsertTorrent(DownloadStatus.PickingFiles, total: 300, uploaded: 0);
+        await _mgr.RestoreAsync();
+        Assert.Empty(_picks);
+
+        await _mgr.ReopenPickerAsync(id);
+
+        var pick = Assert.Single(_picks);
+        Assert.Equal(id, pick.Id);
+        Assert.Equal(2, pick.Files.Count);
+
+        await _mgr.StartTorrentAsync(id, [1], Path.Combine(_root, "dl"), start: false);
+        await _mgr.ReopenPickerAsync(id);
+        Assert.Single(_picks);
+    }
+
+    [Fact]
     public async Task Restore_GettingInfo_RedoesMetadata()
     {
         var (rec, _) = await _mgr.AddMagnetAsync($"magnet:?xt=urn:btih:{Hash}");

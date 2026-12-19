@@ -15,6 +15,7 @@ public partial class App : Application
     private readonly string[] _args;
     private readonly SettingsStore _settingsStore = new(AppPaths.Data);
     private readonly Dictionary<long, DownloadStatus> _lastStatus = [];
+    private readonly Dictionary<long, TorrentPickerWindow> _pickers = [];
     private Aria2Process? _aria;
     private DownloadStore? _store;
     private PipeServer? _pipe;
@@ -32,6 +33,7 @@ public partial class App : Application
     public VideoJobRunner VideoRunner { get; private set; } = null!;
     public Tray Tray { get; private set; } = null!;
     public IReadOnlyList<string> Aria2Output => _aria?.RecentOutput ?? [];
+    public bool Quitting => _quitting;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -56,6 +58,7 @@ public partial class App : Application
             _store = new DownloadStore(Path.Combine(AppPaths.Data, "goatload.db"));
             Manager = new DownloadManager(_store, _aria.Client, () => Settings, TimeProvider.System, VideoRunner = NewVideoRunner());
             Manager.Changed += list => Dispatcher.InvokeAsync(() => OnChanged(list));
+            Manager.FilesNeeded += (id, files) => Dispatcher.InvokeAsync(() => ShowPicker(id, files));
             foreach (var r in _store.ListAll()) _lastStatus[r.Id] = r.Status;
 
             Tray = new Tray(this);
@@ -156,6 +159,24 @@ public partial class App : Application
 
     public void ShowVideoBox(VideoRequest video, ScreenRect? window, bool isPrivate) =>
         new CatchWindow(video, window, isPrivate, VideoRunner, Manager, Settings).Show();
+
+    /// <summary>One picker per torrent: a second call for the same one brings the open picker to the front.</summary>
+    public void ShowPicker(long id, IReadOnlyList<Aria2File> files)
+    {
+        if (_quitting) return;
+        if (_pickers.TryGetValue(id, out var open))
+        {
+            if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
+            open.Activate();
+            return;
+        }
+        var r = Manager.Current.FirstOrDefault(s => s.Record.Id == id)?.Record;
+        if (r == null) return; // dropped before the picker came up
+        var w = new TorrentPickerWindow(id, r.FileName, r.Dir, files, Manager, Settings);
+        _pickers[id] = w;
+        w.Closed += (_, _) => _pickers.Remove(id);
+        w.Show();
+    }
 
     public async Task PauseAllAsync()
     {
