@@ -138,6 +138,7 @@ public sealed class MessagesTests
     [InlineData("hello", true)]
     [InlineData("args", true)]
     [InlineData("quit", true)]
+    [InlineData("video", true)]
     [InlineData("rm -rf", false)]
     public void TypeOf_KnownTypesOnly(string type, bool ok) =>
         Assert.Equal(ok ? type : null, Messages.TypeOf(JsonDocument.Parse($"{{\"type\":\"{type}\"}}").RootElement));
@@ -164,5 +165,109 @@ public sealed class HeaderInjectionTests
         Assert.DoesNotContain('\n', r.UserAgent!);
         Assert.DoesNotContain('\n', r.Mime!);
         Assert.True(r.Referrer == null || !r.Referrer.OriginalString.Contains('\n'));
+    }
+
+    private static JsonElement Video(Action<JsonObject>? change = null)
+    {
+        var o = new JsonObject
+        {
+            ["type"] = "video",
+            ["pageUrl"] = "https://media.test/watch/1",
+            ["title"] = "A clip",
+            ["streams"] = new JsonArray(
+                new JsonObject { ["url"] = "https://cdn.media.test/master.m3u8", ["kind"] = "hls", ["size"] = null },
+                new JsonObject { ["url"] = "https://cdn.media.test/a.mp4", ["kind"] = "file", ["size"] = 1234 }),
+            ["cookies"] = new JsonArray(
+                new JsonObject { ["domain"] = ".media.test", ["hostOnly"] = false, ["path"] = "/", ["secure"] = true, ["expirationDate"] = 1893456000.75, ["name"] = "sid", ["value"] = "1" },
+                new JsonObject { ["domain"] = "media.test", ["hostOnly"] = true, ["path"] = "/", ["secure"] = false, ["name"] = "s", ["value"] = "2" }),
+            ["userAgent"] = "UA/1",
+            ["window"] = new JsonObject { ["left"] = 10, ["top"] = 20, ["width"] = 800, ["height"] = 600 },
+            ["private"] = true,
+        };
+        change?.Invoke(o);
+        return JsonDocument.Parse(o.ToJsonString()).RootElement;
+    }
+
+    [Fact]
+    public void Video_ParsesAll()
+    {
+        Assert.True(Messages.TryParseVideo(Video(), out var r, out var window, out var isPrivate, out var error), error);
+        Assert.Equal(new Uri("https://media.test/watch/1"), r!.PageUrl);
+        Assert.Equal("A clip", r.Title);
+        Assert.Equal("UA/1", r.UserAgent);
+        Assert.Equal(2, r.Streams.Count);
+        Assert.Equal(new Goatload.Core.Video.SniffedStream(new Uri("https://cdn.media.test/master.m3u8"), "hls", null), r.Streams[0]);
+        Assert.Equal(1234, r.Streams[1].Size);
+        Assert.Equal(new Goatload.Core.Store.BrowserCookie(".media.test", false, "/", true, 1893456000, "sid", "1"), r.Cookies[0]);
+        Assert.Equal(new Goatload.Core.Store.BrowserCookie("media.test", true, "/", false, null, "s", "2"), r.Cookies[1]);
+        Assert.Equal(new ScreenRect(10, 20, 800, 600), window);
+        Assert.True(isPrivate);
+    }
+
+    [Fact]
+    public void Video_DropsUnknownKinds()
+    {
+        var e = Video(o => ((JsonArray)o["streams"]!).Add(new JsonObject { ["url"] = "https://cdn.media.test/x", ["kind"] = "rtmp" }));
+        Assert.True(Messages.TryParseVideo(e, out var r, out _, out _, out _));
+        Assert.DoesNotContain(r!.Streams, s => s.Kind == "rtmp");
+        Assert.Equal(2, r.Streams.Count);
+    }
+
+    [Fact]
+    public void Video_DropsNonHttpStreams()
+    {
+        var e = Video(o => ((JsonArray)o["streams"]!).Add(new JsonObject { ["url"] = "file:///C:/x.m3u8", ["kind"] = "hls" }));
+        Assert.True(Messages.TryParseVideo(e, out var r, out _, out _, out _));
+        Assert.Equal(2, r!.Streams.Count);
+    }
+
+    [Theory]
+    [InlineData("file:///C:/x.html")]
+    [InlineData("ftp://media.test/x")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("")]
+    public void Video_RejectsNonHttpPage(string page)
+    {
+        Assert.False(Messages.TryParseVideo(Video(o => o["pageUrl"] = page), out var r, out _, out _, out var error));
+        Assert.Null(r);
+        Assert.NotNull(error);
+    }
+
+    [Fact]
+    public void Video_CapsStreamsAndCookies()
+    {
+        var e = Video(o =>
+        {
+            var st = new JsonArray();
+            for (var i = 0; i < 80; i++) st.Add(new JsonObject { ["url"] = $"https://cdn.media.test/{i}.m3u8", ["kind"] = "hls" });
+            o["streams"] = st;
+            var ck = new JsonArray();
+            for (var i = 0; i < 300; i++) ck.Add(new JsonObject { ["domain"] = "media.test", ["hostOnly"] = true, ["path"] = "/", ["secure"] = false, ["name"] = "c" + i, ["value"] = "v" });
+            o["cookies"] = ck;
+            o["title"] = new string('t', 1000);
+        });
+        Assert.True(Messages.TryParseVideo(e, out var r, out _, out _, out _));
+        Assert.Equal(50, r!.Streams.Count);
+        Assert.Equal(200, r.Cookies.Count);
+        Assert.Equal(300, r.Title!.Length);
+    }
+
+    [Fact]
+    public void Video_BadCookieFieldsDropTheCookie()
+    {
+        var e = Video(o => ((JsonArray)o["cookies"]!).Add(new JsonObject { ["domain"] = 5, ["name"] = "x", ["value"] = "y" }));
+        Assert.True(Messages.TryParseVideo(e, out var r, out _, out _, out _));
+        Assert.Equal(2, r!.Cookies.Count);
+    }
+
+    [Fact]
+    public void Video_PrivateDefaultsFalse_NoStreamsIsFine()
+    {
+        var e = Video(o => { o.Remove("private"); o.Remove("streams"); o.Remove("cookies"); o.Remove("window"); });
+        Assert.True(Messages.TryParseVideo(e, out var r, out var w, out var p, out _));
+        Assert.False(p);
+        Assert.Null(w);
+        Assert.Empty(r!.Streams);
+        Assert.Empty(r.Cookies);
     }
 }

@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Goatload.Core.Files;
+using Goatload.Core.Store;
+using Goatload.Core.Video;
 
 namespace Goatload.Core.Ipc;
 
@@ -18,7 +20,11 @@ public static class Messages
     public const int MaxCookies = 16 * 1024;
     public const int MaxUserAgent = 1024;
     private const int MaxMime = 256;
-    private static readonly string[] Types = ["catch", "hello", "args", "quit"];
+    private static readonly string[] Types = ["catch", "hello", "args", "quit", "video"];
+    private const int MaxStreams = 50;
+    private const int MaxCookieCount = 200;
+    private const int MaxTitle = 300;
+    private const int MaxCookieField = 4096;
 
     /// <returns>The message type when it is one we know, else null.</returns>
     public static string? TypeOf(JsonElement e) =>
@@ -47,6 +53,53 @@ public static class Messages
         error = null;
         return true;
     }
+
+    /// <summary>{type:"video", pageUrl, title, streams:[{url, kind, size}], cookies:[chrome.cookies.Cookie], userAgent, window, private}</summary>
+    public static bool TryParseVideo(JsonElement e, out VideoRequest? r, out ScreenRect? window, out bool isPrivate, out string? error)
+    {
+        r = null; window = null; isPrivate = false;
+        if (TypeOf(e) != "video") { error = "not a video message"; return false; }
+        var page = HttpUrl(Str(e, "pageUrl"));
+        if (page == null) { error = "pageUrl must be an absolute http or https URL"; return false; }
+
+        var streams = new List<SniffedStream>();
+        foreach (var s in Array(e, "streams"))
+        {
+            if (streams.Count == MaxStreams) break;
+            var kind = Str(s, "kind");
+            if (HttpUrl(Str(s, "url")) is not { } url || kind is not ("hls" or "dash" or "file")) continue;
+            streams.Add(new SniffedStream(url, kind, s.TryGetProperty("size", out var z) && z.ValueKind == JsonValueKind.Number && z.TryGetInt64(out var n) && n >= 0 ? n : null));
+        }
+
+        var cookies = new List<BrowserCookie>();
+        foreach (var c in Array(e, "cookies"))
+        {
+            if (cookies.Count == MaxCookieCount) break;
+            if (Field(c, "domain") is not { Length: > 0 } domain || Field(c, "name") is not { } name || Field(c, "value") is not { } value) continue;
+            cookies.Add(new BrowserCookie(domain, Bool(c, "hostOnly"), Field(c, "path") ?? "/", Bool(c, "secure"),
+                c.TryGetProperty("expirationDate", out var x) && x.ValueKind == JsonValueKind.Number && x.TryGetDouble(out var d) && d > 0 && d < long.MaxValue ? (long)d : null,
+                name, value));
+        }
+
+        var title = Clean(Str(e, "title"))?.Trim();
+        r = new VideoRequest(page, string.IsNullOrEmpty(title) ? null : title.Length <= MaxTitle ? title : title[..MaxTitle],
+            streams, cookies, Cap(Str(e, "userAgent"), MaxUserAgent));
+        window = Window(e);
+        isPrivate = Bool(e, "private");
+        error = null;
+        return true;
+    }
+
+    private static Uri? HttpUrl(string? s) => WebUrl(s) is { } u && u.Scheme != Uri.UriSchemeFtp ? u : null;
+
+    private static IEnumerable<JsonElement> Array(JsonElement e, string key) =>
+        e.TryGetProperty(key, out var a) && a.ValueKind == JsonValueKind.Array ? a.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object) : [];
+
+    private static bool Bool(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.True;
+
+    // Cookie parts end up in a cookie file and in Cookie headers: a control character drops the whole cookie.
+    private static string? Field(JsonElement e, string key) =>
+        Str(e, key) is { Length: <= MaxCookieField } s && !s.Any(char.IsControl) ? s : null;
 
     public static byte[] Reply(bool ok, bool accepted, Settings s) => JsonSerializer.SerializeToUtf8Bytes(new JsonObject
     {

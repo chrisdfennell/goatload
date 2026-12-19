@@ -7,32 +7,62 @@ using Goatload.Core.Downloads;
 using Goatload.Core.Files;
 using Goatload.Core.Ipc;
 using Goatload.Core.Ui;
+using Goatload.Core.Video;
 
 namespace Goatload.App;
 
-/// <summary>The box that pops up when the browser hands over a download: name, size, folder, Start / Later / Cancel.</summary>
+/// <summary>
+/// The box that pops up when the browser hands over a download: name, size, folder, Start / Later / Cancel.
+/// For a video the size row becomes a quality list.
+/// </summary>
 public partial class CatchWindow : Window
 {
     private static readonly HttpClient Http = new();
-    private readonly CatchRequest _req;
+    private readonly CatchRequest? _req;
+    private readonly VideoRequest? _video;
+    private readonly VideoJobRunner? _runner;
+    private readonly ScreenRect? _browser;
+    private readonly bool _private;
     private readonly DownloadManager _mgr;
     private readonly Settings _settings;
     private readonly CancellationTokenSource _probe = new();
     private bool _settingText, _nameEdited, _folderEdited;
 
-    public CatchWindow(CatchRequest req, DownloadManager mgr, Settings s)
+    public CatchWindow(CatchRequest req, DownloadManager mgr, Settings s) : this(mgr, s, req.Window, req.Private)
     {
         _req = req;
+        HostText.Text = (req.FinalUrl ?? req.Url).Host;
+        SetName(req.FileName ?? FileNames.FromUrl(req.FinalUrl ?? req.Url));
+        SetSize(req.Size);
+    }
+
+    public CatchWindow(VideoRequest video, ScreenRect? window, bool isPrivate, VideoJobRunner runner, DownloadManager mgr, Settings s) : this(mgr, s, window, isPrivate)
+    {
+        _video = video;
+        _runner = runner;
+        Title = "Goatload: new video";
+        HeadText.Text = "New video";
+        HostText.Text = video.PageUrl.Host;
+        SizeLabel.Text = "Quality";
+        SizeText.Visibility = Visibility.Collapsed;
+        QualityPanel.Visibility = Visibility.Visible;
+        QualityBox.ItemsSource = new[] { YtDlpFormats.Best };
+        QualityBox.SelectedIndex = 0;
+        // A video is always one .mp4 in the Video folder; the category row has nothing to choose.
+        CategoryLabel.Visibility = CategoryBox.Visibility = Visibility.Collapsed;
+        SetName(DownloadManager.DefaultVideoName(video));
+    }
+
+    private CatchWindow(DownloadManager mgr, Settings s, ScreenRect? browser, bool isPrivate)
+    {
         _mgr = mgr;
         _settings = s;
+        _browser = browser;
+        _private = isPrivate;
         InitializeComponent();
         WindowLook.Attach(this);
         Mark.Data = GoatArt.Mark;
-        HostText.Text = (req.FinalUrl ?? req.Url).Host;
         CategoryBox.ItemsSource = Enum.GetValues<Category>();
-
-        SetName(req.FileName ?? FileNames.FromUrl(req.FinalUrl ?? req.Url));
-        SetSize(req.Size);
         Loaded += OnLoaded;
         Closed += (_, _) => _probe.Cancel();
     }
@@ -44,7 +74,18 @@ public partial class CatchWindow : Window
         NameBox.Focus();
         NameBox.Select(0, Path.GetFileNameWithoutExtension(NameBox.Text).Length);
 
-        if (_req.FileName == null || _req.Size == null)
+        if (_video != null)
+        {
+            // Start works at once with whatever is picked; the list fills in when yt-dlp answers.
+            var options = await _runner!.ProbeAsync(_video, _probe.Token);
+            if (!IsLoaded) return;
+            var picked = (QualityBox.SelectedItem as QualityOption)?.Height;
+            QualityBox.ItemsSource = options;
+            QualityBox.SelectedItem = options.FirstOrDefault(o => o.Height == picked) ?? options[0];
+            QualityNote.Text = options.Count > 1 ? "" : "Goatload takes the best it finds.";
+            return;
+        }
+        if (_req!.FileName == null || _req.Size == null)
         {
             var probe = await Probe.GetAsync(Http, _req.FinalUrl ?? _req.Url, MessageRouter.Headers(_req), _probe.Token);
             if (!IsLoaded) return;
@@ -57,7 +98,7 @@ public partial class CatchWindow : Window
     {
         // shortcut: assumes the browser's window bounds and WPF share one DPI scale; mixed-DPI setups may land off-centre.
         var scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
-        var browser = _req.Window;
+        var browser = _browser;
         var screen = browser is { } b
             ? System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)((b.X + b.Width / 2) * scale), (int)((b.Y + b.Height / 2) * scale)))
             : System.Windows.Forms.Screen.PrimaryScreen!;
@@ -73,7 +114,7 @@ public partial class CatchWindow : Window
         _settingText = true;
         NameBox.Text = name;
         _settingText = false;
-        CategoryBox.SelectedItem = Categorizer.For(name);
+        CategoryBox.SelectedItem = _video != null ? Category.Video : Categorizer.For(name);
     }
 
     private void SetSize(long? size) => SizeText.Text = size is { } s ? Units.Size(s) : "size unknown";
@@ -118,8 +159,15 @@ public partial class CatchWindow : Window
         IsEnabled = false;
         try
         {
-            var category = CategoryBox.SelectedItem is Category c ? c : Categorizer.For(name);
-            await _mgr.AddAsync(MessageRouter.ToNewDownload(_req, name, folder, category), start);
+            if (_video != null)
+            {
+                await _mgr.AddVideoAsync(_video, name, folder, (QualityBox.SelectedItem as QualityOption)?.Height, start, _private);
+            }
+            else
+            {
+                var category = CategoryBox.SelectedItem is Category c ? c : Categorizer.For(name);
+                await _mgr.AddAsync(MessageRouter.ToNewDownload(_req!, name, folder, category), start);
+            }
             Close();
         }
         catch (Exception ex)

@@ -3,6 +3,7 @@ using Goatload.Core.Downloads;
 using Goatload.Core.Files;
 using Goatload.Core.Ipc;
 using Goatload.Core.Store;
+using Goatload.Core.Video;
 
 namespace Goatload.App;
 
@@ -25,6 +26,8 @@ public sealed class MessageRouter(App app)
                 return Messages.Reply(true, false, app.Settings);
             case "catch":
                 return await CatchAsync(e);
+            case "video":
+                return await VideoAsync(e);
             case "args":
                 var args = e.TryGetProperty("args", out var a) && a.ValueKind == JsonValueKind.Array
                     ? a.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToArray()
@@ -63,6 +66,17 @@ public sealed class MessageRouter(App app)
             var category = Categorizer.For(name);
             await app.Manager.AddAsync(ToNewDownload(req, name, settings.FolderFor(category), category), start: true);
         }
+        return Messages.Reply(true, true, settings);
+    }
+
+    private async Task<byte[]> VideoAsync(JsonElement e)
+    {
+        if (!Messages.TryParseVideo(e, out var video, out var window, out var isPrivate, out var error)) return Messages.Error(error!);
+        var settings = app.Settings;
+        if (settings.ShowCatchBox)
+            _ = app.Dispatcher.InvokeAsync(() => app.ShowVideoBox(video!, window, isPrivate));
+        else
+            await app.Manager.AddVideoAsync(video!, DownloadManager.DefaultVideoName(video!), settings.FolderFor(Category.Video), null, start: true, isPrivate);
         return Messages.Reply(true, true, settings);
     }
 

@@ -28,6 +28,7 @@ public partial class App : Application
     public static new App Current => (App)Application.Current;
     public Settings Settings { get; private set; } = new();
     public DownloadManager Manager { get; private set; } = null!;
+    public VideoJobRunner VideoRunner { get; private set; } = null!;
     public Tray Tray { get; private set; } = null!;
     public IReadOnlyList<string> Aria2Output => _aria?.RecentOutput ?? [];
 
@@ -51,7 +52,7 @@ public partial class App : Application
             _aria = await Aria2Process.StartAsync(aria2c,
                 new Aria2Config(port, secret, Environment.ProcessId, Settings.Connections, Settings.MaxConcurrent, Settings.SpeedLimitKBps));
             _store = new DownloadStore(Path.Combine(AppPaths.Data, "goatload.db"));
-            Manager = new DownloadManager(_store, _aria.Client, () => Settings, TimeProvider.System, NewVideoRunner());
+            Manager = new DownloadManager(_store, _aria.Client, () => Settings, TimeProvider.System, VideoRunner = NewVideoRunner());
             Manager.Changed += list => Dispatcher.InvokeAsync(() => OnChanged(list));
             foreach (var r in _store.ListAll()) _lastStatus[r.Id] = r.Status;
 
@@ -129,6 +130,9 @@ public partial class App : Application
     public void ShowSettings(Window owner) => new SettingsWindow(this) { Owner = owner }.ShowDialog();
 
     public void ShowCatchBox(CatchRequest req) => new CatchWindow(req, Manager, Settings).Show();
+
+    public void ShowVideoBox(VideoRequest video, ScreenRect? window, bool isPrivate) =>
+        new CatchWindow(video, window, isPrivate, VideoRunner, Manager, Settings).Show();
 
     public async Task PauseAllAsync()
     {

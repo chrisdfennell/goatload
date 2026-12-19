@@ -7,7 +7,7 @@
     <StackPanel>
         <DockPanel Background="{DynamicResource Panel}">
             <Path x:Name="Mark" DockPanel.Dock="Left" Fill="{DynamicResource Hay}" Width="22" Height="22" Stretch="Uniform" Margin="18,12,10,12" />
-            <TextBlock Text="New load" Style="{StaticResource Stamp}" FontSize="19" Foreground="{DynamicResource Text}" VerticalAlignment="Center" />
+            <TextBlock x:Name="HeadText" Text="New load" Style="{StaticResource Stamp}" FontSize="19" Foreground="{DynamicResource Text}" VerticalAlignment="Center" />
             <TextBlock x:Name="HostText" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,18,0" TextTrimming="CharacterEllipsis" MaxWidth="300" />
         </DockPanel>
         <Border Height="3" Background="{DynamicResource Barn}" />
@@ -28,10 +28,14 @@
             <TextBlock Grid.Row="0" Text="Name" Style="{StaticResource Stamp}" VerticalAlignment="Center" />
             <TextBox x:Name="NameBox" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,10" TextChanged="NameBox_TextChanged" />
 
-            <TextBlock Grid.Row="1" Text="Size" Style="{StaticResource Stamp}" VerticalAlignment="Center" />
+            <TextBlock x:Name="SizeLabel" Grid.Row="1" Text="Size" Style="{StaticResource Stamp}" VerticalAlignment="Center" />
             <TextBlock x:Name="SizeText" Grid.Row="1" Grid.Column="1" Margin="0,0,0,10" VerticalAlignment="Center" />
+            <StackPanel x:Name="QualityPanel" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,10" Visibility="Collapsed">
+                <ComboBox x:Name="QualityBox" Width="200" DisplayMemberPath="Label" />
+                <TextBlock x:Name="QualityNote" Text="Checking qualities…" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center" Margin="10,0,0,0" />
+            </StackPanel>
 
-            <TextBlock Grid.Row="2" Text="Category" Style="{StaticResource Stamp}" VerticalAlignment="Center" />
+            <TextBlock x:Name="CategoryLabel" Grid.Row="2" Text="Category" Style="{StaticResource Stamp}" VerticalAlignment="Center" />
             <ComboBox x:Name="CategoryBox" Grid.Row="2" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,0,0,10" SelectionChanged="CategoryBox_SelectionChanged" />
 
             <TextBlock Grid.Row="3" Text="Folder" Style="{StaticResource Stamp}" VerticalAlignment="Center" />
