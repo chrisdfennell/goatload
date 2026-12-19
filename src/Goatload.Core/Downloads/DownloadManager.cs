@@ -63,6 +63,8 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     private string TorrentsDir => torrentsDir ?? Path.Combine(AppPaths.Data, "torrents");
 
     public const string ExpiredMessage = "Link expired, click the link again";
+    /// <summary>The Error of a private row held before it ever ran (not shown: the row is Paused); sealed like the rest.</summary>
+    private const string NeverSent = "Waiting for the private folder";
     // aria2 error codes: 3 resource not found, 22 bad HTTP status (403 and the like), 24 authorization failed.
     private static readonly HashSet<string> ExpiredCodes = ["3", "22", "24"];
 
@@ -116,7 +118,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
                 if (r.Status != DownloadStatus.Paused) Hold(r);
                 continue;
             }
-            try { await ReAddAsync(r, pause: r.Status == DownloadStatus.Paused); }
+            try { await ReAddAsync(Released(r), pause: r.Status == DownloadStatus.Paused); }
             catch (Exception e) when (e is Aria2Exception or IOException)
             {
                 // aria2 refused this one job: show it as failed, keep restoring the rest.
@@ -190,7 +192,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             Headers = d.Headers,
         };
         rec = rec with { Id = store.Insert(rec) };
-        if (CantReachFolder(rec)) return Hold(rec);
+        if (CantReachFolder(rec)) return Hold(rec, neverSent: true);
         await SendToAria2Async(rec, pause: !start);
         return rec;
     });
@@ -284,8 +286,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     {
         if (selected.Count == 0) throw new ArgumentException("No files selected", nameof(selected));
         if (store.Get(id) is not { Status: DownloadStatus.PickingFiles } r || !_gidById.TryGetValue(id, out var gid)) return;
-        var unique = FileNames.Unique(dir, r.FileName, Reserved(id));
-        var jobDir = unique == r.FileName ? dir : Path.Combine(dir, unique);
+        var jobDir = JobDir(id, dir, r.FileName);
         var picked = selected.Distinct().Order().ToList();
         var total = (await aria2.GetFilesAsync(gid)).Where(f => picked.Contains(f.Index)).Sum(f => f.Length);
         // aria2's changeOption takes select-file but keeps a torrent's file paths under the old dir, so the
@@ -303,7 +304,8 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
         if (isPrivate) store.TruncateWal(); // older WAL frames still hold the public name
         if (CantReachFolder(r, dir))
         {
-            Hold(r); // its paused job is gone already: Resume adds it again
+            // Its paused job is gone already: Resume adds it again, in a job folder picked once the folder is there.
+            Hold(r with { Dir = dir }, neverSent: true);
             return;
         }
         try { await SendTorrentAsync(r, pause: !start); }
@@ -463,7 +465,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             QualityHeight = height,
         };
         rec = rec with { Id = store.Insert(rec) };
-        if (CantReachFolder(rec)) Hold(rec);
+        if (CantReachFolder(rec)) Hold(rec, neverSent: true);
         PumpVideos();
         return Task.FromResult(store.Get(rec.Id)!);
     });
@@ -629,6 +631,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             Hold(r);
             return;
         }
+        r = Released(r);
         if (r is { Kind: DownloadKind.Torrent, TorrentFile: { } file, SelectedFiles: null })
         {
             // Failed before its files were picked: back to the picker, never every file into the folder unasked.
@@ -975,13 +978,35 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     /// A private download never runs anywhere else: it waits Paused in its own folder until the drive is back, and Chris
     /// is told (once per call into the manager). The note names nothing. Inside the gate.
     /// </summary>
-    private DownloadRecord Hold(DownloadRecord r)
+    /// <param name="neverSent">Held before it ever ran: its name was picked while the folder was missing (see <see cref="Released"/>).</param>
+    private DownloadRecord Hold(DownloadRecord r, bool neverSent = false)
     {
-        r = r with { Status = DownloadStatus.Paused, Error = null };
+        r = r with { Status = DownloadStatus.Paused, Error = neverSent || r.Error == NeverSent ? NeverSent : null };
         store.Update(r);
         Note(r.Id, "the private folder can't be reached: paused until it's back");
         _folderMissing = true;
         return r;
+    }
+
+    /// <summary>
+    /// The folder is there again: a row held before it ever ran picks its name (a torrent its job folder) again, so it
+    /// never takes a file already in the folder, nor deletes it as a lost partial in <see cref="ReAddAsync"/>. Inside the gate.
+    /// </summary>
+    private DownloadRecord Released(DownloadRecord r)
+    {
+        if (r.Error != NeverSent) return r;
+        r = r.Kind == DownloadKind.Torrent
+            ? r with { Dir = JobDir(r.Id, r.Dir, r.FileName), Error = null }
+            : r with { FileName = FileNames.Unique(r.Dir, r.FileName, Reserved(r.Id)), Error = null };
+        store.Update(r);
+        return r;
+    }
+
+    /// <summary>A torrent's files go to "dir\Name", or to "dir\Name (2)" when that is taken, so nothing old is touched.</summary>
+    private string JobDir(long id, string dir, string name)
+    {
+        var unique = FileNames.Unique(dir, name, Reserved(id));
+        return unique == name ? dir : Path.Combine(dir, unique);
     }
 
     /// <summary>Gives an existing record back to aria2, which continues from the file's .aria2 control file.</summary>

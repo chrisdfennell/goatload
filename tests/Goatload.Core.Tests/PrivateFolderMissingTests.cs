@@ -158,6 +158,83 @@ public sealed class PrivateFolderMissingTests : IDisposable
         Assert.Equal("1", job.Options["select-file"]);
     }
 
+    /// <summary>The drive is back with a file of the same name in it: the held one picks a new name, never deletes it.</summary>
+    private void DriveBackWith(string name, bool folder = false)
+    {
+        File.Delete(Blocker);
+        Directory.CreateDirectory(Unreachable);
+        if (folder) Directory.CreateDirectory(Path.Combine(Unreachable, name));
+        else File.WriteAllText(Path.Combine(Unreachable, name), "older");
+    }
+
+    [Fact]
+    public async Task Resume_HeldNewFile_DriveBackWithSameName_KeepsTheOlderFile()
+    {
+        var rec = await AddPrivateAsync();
+        DriveBackWith("a.zip");
+
+        await _mgr.ResumeAsync(rec.Id);
+
+        Assert.Equal("older", File.ReadAllText(Path.Combine(Unreachable, "a.zip")));
+        var r = _store.Get(rec.Id)!;
+        Assert.Equal("a (2).zip", r.FileName);
+        Assert.Null(r.Error);
+        Assert.Equal("a (2).zip", Assert.Single(_aria.Jobs).Options["out"]);
+    }
+
+    [Fact]
+    public async Task Restore_HeldNewFile_DriveBackWithSameName_KeepsTheOlderFile()
+    {
+        var rec = await AddPrivateAsync();
+        DriveBackWith("a.zip");
+
+        await _mgr.RestoreAsync();
+
+        Assert.Equal("older", File.ReadAllText(Path.Combine(Unreachable, "a.zip")));
+        Assert.Equal("a (2).zip", _store.Get(rec.Id)!.FileName);
+        Assert.Equal("a (2).zip", Assert.Single(_aria.Jobs).Options["out"]);
+    }
+
+    [Fact]
+    public async Task Resume_HeldNewFile_StillMissing_StaysNew()
+    {
+        var rec = await AddPrivateAsync();
+        await _mgr.ResumeAsync(rec.Id); // still missing: must remember it never ran
+        DriveBackWith("a.zip");
+
+        await _mgr.ResumeAsync(rec.Id);
+
+        Assert.Equal("older", File.ReadAllText(Path.Combine(Unreachable, "a.zip")));
+        Assert.Equal("a (2).zip", _store.Get(rec.Id)!.FileName);
+    }
+
+    [Fact]
+    public async Task Resume_HeldNewVideo_DriveBackWithSameName_PicksNewName()
+    {
+        var req = new VideoRequest(new Uri("https://example.com/watch"), "clip", [], [], null, IsPrivate: true);
+        var rec = await _mgr.AddVideoAsync(req, "clip.mp4", Unreachable, null, start: true, isPrivate: true);
+        DriveBackWith("clip.mp4");
+
+        await _mgr.ResumeAsync(rec.Id);
+
+        Assert.Equal("older", File.ReadAllText(Path.Combine(Unreachable, "clip.mp4")));
+        Assert.Equal("clip (2).mp4", _store.Get(rec.Id)!.FileName);
+    }
+
+    [Fact]
+    public async Task Resume_HeldNewTorrent_DriveBackWithSameFolder_GetsJobFolderOfItsOwn()
+    {
+        var (rec, _) = await _mgr.AddTorrentFileAsync(FakeAria2.Torrent(Hash));
+        await _mgr.StartTorrentAsync(rec.Id, [1], Unreachable, start: true, isPrivate: true);
+        DriveBackWith("Thing", folder: true);
+
+        await _mgr.ResumeAsync(rec.Id);
+
+        var jobDir = Path.Combine(Unreachable, "Thing (2)");
+        Assert.Equal(jobDir, _store.Get(rec.Id)!.Dir);
+        Assert.Equal(jobDir, Assert.Single(_aria.Jobs).Options["dir"]);
+    }
+
     [Fact]
     public void TargetDir_Private_FolderMissing_IsThatFolder_NoThrow()
     {
