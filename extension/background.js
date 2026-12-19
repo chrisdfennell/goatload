@@ -31,6 +31,7 @@ const deps = {
     pause: (id) => chrome.downloads.pause(id),
     // runtime.getBrowserInfo exists only in Firefox, whose pause/resume can fail where Chromium's can't (lib/resume.js).
     resume: chrome.runtime.getBrowserInfo ? resumeOrRestart(chrome.downloads, bypass) : (id) => chrome.downloads.resume(id),
+    ...(chrome.runtime.getBrowserInfo && { refresh: async (id) => (await chrome.downloads.search({ id }))[0] }),
     cancel: (id) => chrome.downloads.cancel(id),
     erase: (query) => chrome.downloads.erase(query),
     setUi: (enabled) => chrome.downloads.setUiOptions?.({ enabled }),

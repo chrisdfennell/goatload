@@ -43,9 +43,19 @@ export function createCatcher(deps) {
     const url = item.finalUrl || item.url;
     if (!WEB.has(scheme(item.url)) || !WEB.has(scheme(url))) return;
     if (bypass.consume(item.url) || (item.finalUrl && bypass.consume(item.finalUrl))) return;
-    if (!shouldCatch(item, await getRules())) return;
+    const rules = await getRules();
+    if (!shouldCatch(item, rules)) return;
 
     await quiet(() => downloads.pause(item.id));
+    if (downloads.refresh && knownSize(item) === null) {
+      // Firefox learns the size only after onCreated: look again before the size rule is skipped for good.
+      const fresh = await downloads.refresh(item.id).catch(() => null);
+      if (fresh) item = { ...item, totalBytes: fresh.totalBytes, fileSize: fresh.fileSize };
+      if (!shouldCatch(item, rules)) {
+        await quiet(() => downloads.resume(item.id));
+        return;
+      }
+    }
     let reply = null;
     try {
       reply = await withTimeout((async () => {
