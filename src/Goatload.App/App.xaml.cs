@@ -130,6 +130,15 @@ public partial class App : Application
         ApplyTheme(s.Theme);
     }
 
+    /// <summary>Hands the engine settings to the running aria2 (affects running and new downloads).</summary>
+    public Task ApplyEngineSettingsAsync(Settings s) => _aria!.Client.ChangeGlobalOptionAsync(new Dictionary<string, string>
+    {
+        ["max-concurrent-downloads"] = s.MaxConcurrent.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["max-overall-download-limit"] = s.SpeedLimitKBps.ToString(System.Globalization.CultureInfo.InvariantCulture) + "K",
+        ["split"] = s.Connections.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["max-connection-per-server"] = s.Connections.ToString(System.Globalization.CultureInfo.InvariantCulture),
+    });
+
     public void ApplyTheme(string name)
     {
         var dict = new ResourceDictionary { Source = new Uri($"Themes/{(name == "Hayloft" ? "Hayloft" : "Dusk")}.xaml", UriKind.Relative) };

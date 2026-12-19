@@ -19,6 +19,14 @@ public sealed record Settings
     /// <summary>"Dusk" (dark) or "Hayloft" (light).</summary>
     public string Theme { get; init; } = "Dusk";
 
+    /// <summary>"PDF, .txt  jpg" -> ["pdf", "txt", "jpg"]: lower-case, no dots, no repeats.</summary>
+    public static List<string> ParseTypeList(string text) =>
+        text.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim().TrimStart('.').ToLowerInvariant())
+            .Where(t => t.Length > 0)
+            .Distinct()
+            .ToList();
+
     public string FolderFor(Category c)
     {
         var f = CategoryFolders.TryGetValue(c, out var v) && !string.IsNullOrWhiteSpace(v) ? v : c.ToString();

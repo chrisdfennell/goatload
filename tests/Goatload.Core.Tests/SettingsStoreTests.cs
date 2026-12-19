@@ -66,3 +66,13 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(@"E:\vids", s.FolderFor(Category.Video));
     }
 }
+
+public sealed class TypeListTests
+{
+    [Fact]
+    public void ParseTypeList_NormalizesAndDedupes() =>
+        Assert.Equal(["pdf", "txt", "tar.gz"], Settings.ParseTypeList("PDF, .txt  ;txt .TAR.GZ,,"));
+
+    [Fact]
+    public void ParseTypeList_Empty() => Assert.Empty(Settings.ParseTypeList("  "));
+}
