@@ -8,7 +8,7 @@ const files = readdirSync(store).filter((f) => f.endsWith(".md"));
 const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
 
 test("store text has both files", () => {
-  assert.deepEqual(files.sort(), ["edge-listing.md", "privacy.md"]);
+  assert.deepEqual(files.sort(), ["chrome-listing.md", "edge-listing.md", "privacy.md"]);
 });
 
 test("store text names no site or domain", () => {
@@ -23,4 +23,11 @@ test("listing is Hidden and has a line for every manifest permission", () => {
   const text = readFileSync(store + "edge-listing.md", "utf8");
   assert.match(text, /Hidden/);
   for (const p of [...manifest.permissions, "host access"]) assert.ok(text.includes("`" + p + "`"), p);
+});
+
+test("Chrome listing is Unlisted, has a single purpose and a justification for every manifest permission", () => {
+  const text = readFileSync(store + "chrome-listing.md", "utf8");
+  assert.match(text, /Unlisted/);
+  assert.match(text, /## Single purpose/);
+  for (const p of [...manifest.permissions, "host permission"]) assert.ok(text.includes("`" + p + "`"), p);
 });
