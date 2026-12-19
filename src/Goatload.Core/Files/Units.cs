@@ -17,6 +17,10 @@ public static class Units
 
     public static string Speed(long bytesPerSec) => Size(Math.Max(0, bytesPerSec)) + "/s";
 
+    public static string Transfer(long down, long up) =>
+        $"\u2193 {Size(down)}  \u2191 {Size(up)}  ratio " +
+        (down > 0 ? ((double)up / down).ToString("0.00", CultureInfo.InvariantCulture) : "--");
+
     public static string Eta(long remainingBytes, long bytesPerSec)
     {
         if (bytesPerSec <= 0 || remainingBytes < 0) return "--";

@@ -4,7 +4,7 @@
         xmlns:c="clr-namespace:Goatload.App.Controls"
         Style="{StaticResource GoatWindow}"
         Title="{Binding TotalSpeed, StringFormat='Goatload  &#x2193; {0}'}"
-        Width="1080" Height="640" MinWidth="720" MinHeight="400"
+        Width="1140" Height="640" MinWidth="720" MinHeight="400"
         WindowStartupLocation="CenterScreen">
     <Window.TaskbarItemInfo>
         <TaskbarItemInfo ProgressValue="{Binding TaskbarProgress}" />
@@ -48,6 +48,7 @@
                     <ListBoxItem Tag="All" IsSelected="True"><TextBlock Text="All" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem Tag="Downloading"><TextBlock Text="Downloading" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem Tag="Finished"><TextBlock Text="Finished" Style="{StaticResource Body}" /></ListBoxItem>
+                    <ListBoxItem Tag="Seeding"><TextBlock Text="Seeding" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem Tag="Failed"><TextBlock Text="Failed" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem IsEnabled="False" Margin="0,14,0,2">
                         <TextBlock Text="Types" Style="{StaticResource Stamp}" />
@@ -57,6 +58,7 @@
                     <ListBoxItem Tag="Music"><TextBlock Text="Music" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem Tag="Programs"><TextBlock Text="Programs" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem Tag="Video"><TextBlock Text="Video" Style="{StaticResource Body}" /></ListBoxItem>
+                    <ListBoxItem Tag="Torrents"><TextBlock Text="Torrents" Style="{StaticResource Body}" /></ListBoxItem>
                     <ListBoxItem Tag="Other"><TextBlock Text="Other" Style="{StaticResource Body}" /></ListBoxItem>
                 </ListBox>
             </Border>
@@ -74,12 +76,12 @@
                           MouseDoubleClick="List_MouseDoubleClick" KeyDown="List_KeyDown">
                     <ListView.View>
                         <GridView ColumnHeaderContainerStyle="{StaticResource HeaderStyle}">
-                            <GridViewColumn Header="Name" Width="270">
+                            <GridViewColumn Header="Name" Width="255">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate><TextBlock Text="{Binding Record.FileName}" TextTrimming="CharacterEllipsis" Margin="2,0" /></DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="Size" Width="80">
+                            <GridViewColumn Header="Size" Width="75">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate><TextBlock Text="{Binding Size}" Foreground="{DynamicResource TextDim}" /></DataTemplate>
                                 </GridViewColumn.CellTemplate>
@@ -93,17 +95,18 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="Speed" Width="90">
+                            <GridViewColumn Header="Speed" Width="85">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate><TextBlock Text="{Binding Speed}" /></DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="ETA" Width="60">
+                            <!-- Wide enough for a seeding row's transfer totals, which take the ETA's place. -->
+                            <GridViewColumn Header="ETA" Width="175">
                                 <GridViewColumn.CellTemplate>
-                                    <DataTemplate><TextBlock Text="{Binding Eta}" Foreground="{DynamicResource TextDim}" /></DataTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding Eta}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Eta}" Foreground="{DynamicResource TextDim}" /></DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="Status" Width="170">
+                            <GridViewColumn Header="Status" Width="160">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate><TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextDim}" ToolTip="{Binding Status}" /></DataTemplate>
                                 </GridViewColumn.CellTemplate>

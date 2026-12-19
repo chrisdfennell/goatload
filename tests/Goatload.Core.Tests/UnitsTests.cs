@@ -21,6 +21,13 @@ public sealed class UnitsTests
     public void Eta_NoSpeed() => Assert.Equal("--", Units.Eta(5, 0));
 
     [Fact]
+    public void Transfer_FormatsRatio() =>
+        Assert.Equal("\u2193 1.2 GB  \u2191 1.1 GB  ratio 0.92", Units.Transfer(1_288_490_189, 1_181_116_006));
+
+    [Fact]
+    public void Transfer_ZeroDown() => Assert.Equal("\u2193 0 B  \u2191 5 B  ratio --", Units.Transfer(0, 5));
+
+    [Fact]
     public void Invariant_InOtherCulture()
     {
         var old = System.Globalization.CultureInfo.CurrentCulture;

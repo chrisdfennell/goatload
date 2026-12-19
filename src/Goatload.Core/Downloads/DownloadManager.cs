@@ -68,7 +68,23 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     public long TotalSpeedBps => Current.Sum(s => s.SpeedBps);
 
     /// <summary>Startup: hand every unfinished record back to aria2 (paused ones stay paused).</summary>
-    public Task RestoreAsync() => Locked(async () =>
+    public Task RestoreAsync() => Locked(RestoreAllAsync);
+
+    /// <summary>
+    /// Swaps in a new aria2 (a BitTorrent port change): <paramref name="restart"/> stops the old one and returns the new
+    /// client; then every unfinished record is handed to it as at startup. Nothing else touches aria2 meanwhile.
+    /// </summary>
+    public Task RestartEngineAsync(Func<Task<IAria2>> restart) => Locked(async () =>
+    {
+        aria2 = await restart();
+        _gidById.Clear();
+        _idByGid.Clear();
+        _uploadedBefore.Clear();
+        _lastStatus = [];
+        await RestoreAllAsync();
+    });
+
+    private async Task RestoreAllAsync()
     {
         foreach (var r in store.ListUnfinished())
         {
@@ -93,7 +109,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             }
         }
         PumpVideos();
-    });
+    }
 
     /// <summary>
     /// A new catch of a URL we already have a partial file for: take the fresh cookies and continue the same file.

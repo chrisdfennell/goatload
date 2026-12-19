@@ -93,6 +93,28 @@ public sealed class TorrentTests
     }
 
     [Fact]
+    public async Task EngineRestart_SameManager_SeedsAgain()
+    {
+        var (h, torrent) = await StartAsync(seedRatio: 1.0);
+        await using var _ = h;
+        var (rec, _) = await h.Manager.AddTorrentFileAsync(torrent);
+        await h.Manager.StartTorrentAsync(rec.Id, [1, 2], h.DownloadDir, start: true);
+        await h.WaitAsync(rec.Id, r => r.Status is DownloadStatus.Seeding or DownloadStatus.Failed or DownloadStatus.Finished);
+
+        // A BitTorrent port change: the same manager (and the window's rows) carry on with a new aria2.
+        await h.Manager.RestartEngineAsync(async () =>
+        {
+            await h.Aria.DisposeAsync();
+            h.Aria = await Aria2Fixture.StartAsync();
+            return h.Aria.Client;
+        });
+        var again = await h.WaitAsync(rec.Id, r => r.Status is DownloadStatus.Seeding or DownloadStatus.Failed or DownloadStatus.Finished, seconds: 30);
+
+        Assert.Equal(DownloadStatus.Seeding, again.Status);
+        Assert.Single(await h.Aria.Client.TellAllAsync());
+    }
+
+    [Fact]
     public async Task ExistingFolder_GoesToSuffixedFolder()
     {
         var (h, torrent) = await StartAsync(seedRatio: null);

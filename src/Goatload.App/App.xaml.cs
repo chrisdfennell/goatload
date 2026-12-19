@@ -17,6 +17,7 @@ public partial class App : Application
     private readonly Dictionary<long, DownloadStatus> _lastStatus = [];
     private readonly Dictionary<long, TorrentPickerWindow> _pickers = [];
     private Aria2Process? _aria;
+    private string? _aria2c;
     private DownloadStore? _store;
     private PipeServer? _pipe;
     private DispatcherTimer? _timer;
@@ -43,18 +44,15 @@ public partial class App : Application
             Settings = _settingsStore.Load();
             ApplyTheme(Settings.Theme);
 
-            var aria2c = ToolPaths.Find("aria2c.exe");
-            if (aria2c == null)
+            _aria2c = ToolPaths.Find("aria2c.exe");
+            if (_aria2c == null)
             {
                 GoatDialog.Problem(null, "The download engine is missing",
                     "Goatload needs aria2c.exe in its tools\\aria2 folder. Reinstall Goatload, or run scripts\\get-tools.ps1 in the source folder.");
                 Shutdown(1);
                 return;
             }
-            var (port, secret) = Aria2Process.NewEndpoint();
-            _aria = await Aria2Process.StartAsync(aria2c,
-                new Aria2Config(port, secret, Environment.ProcessId, Settings.Connections, Settings.MaxConcurrent, Settings.SpeedLimitKBps,
-                    Settings.BtPort, Path.Combine(AppPaths.Data, "dht.dat")));
+            _aria = await StartAria2Async();
             _store = new DownloadStore(Path.Combine(AppPaths.Data, "goatload.db"));
             Manager = new DownloadManager(_store, _aria.Client, () => Settings, TimeProvider.System, VideoRunner = NewVideoRunner());
             Manager.Changed += list => Dispatcher.InvokeAsync(() => OnChanged(list));
@@ -87,6 +85,29 @@ public partial class App : Application
             await ShutdownEnginesAsync();
             Shutdown(1);
         }
+    }
+
+    private Task<Aria2Process> StartAria2Async()
+    {
+        var (port, secret) = Aria2Process.NewEndpoint();
+        return Aria2Process.StartAsync(_aria2c!,
+            new Aria2Config(port, secret, Environment.ProcessId, Settings.Connections, Settings.MaxConcurrent, Settings.SpeedLimitKBps,
+                Settings.BtPort, Path.Combine(AppPaths.Data, "dht.dat")));
+    }
+
+    /// <summary>A new BitTorrent port needs a new aria2: the old one stops gracefully and every unfinished job goes to the new one.</summary>
+    public async Task RestartEngineAsync()
+    {
+        // Last upload totals first: a finished torrent has no control file to carry them.
+        try { await Manager.PollOnceAsync(); } catch (Exception) { }
+        await Manager.RestartEngineAsync(async () =>
+        {
+            var old = _aria!;
+            _aria = null; // a failed start must not leave a disposed process to dispose again at quit
+            await old.DisposeAsync();
+            _aria = await StartAria2Async();
+            return _aria.Client;
+        });
     }
 
     /// <summary>A missing yt-dlp is not a startup error: video jobs fail with "yt-dlp not found", files keep working.</summary>

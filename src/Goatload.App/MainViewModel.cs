@@ -51,14 +51,15 @@ public sealed class DownloadRow : Bindable
         Size = r.TotalBytes is { } t ? Units.Size(t) : r.DoneBytes > 0 ? Units.Size(r.DoneBytes) : "";
         Progress = r.Status == DownloadStatus.Finished ? 1 : r.TotalBytes is > 0 ? Math.Clamp((double)r.DoneBytes / r.TotalBytes.Value, 0, 1) : 0;
         Speed = s.SpeedBps > 0 ? Units.Speed(s.SpeedBps) : "";
-        Eta = s.SpeedBps > 0 && r.TotalBytes is { } total ? Units.Eta(total - r.DoneBytes, s.SpeedBps) : "";
+        Eta = r.Status == DownloadStatus.Seeding ? Units.Transfer(r.DoneBytes, r.UploadedBytes)
+            : s.SpeedBps > 0 && r.TotalBytes is { } total ? Units.Eta(total - r.DoneBytes, s.SpeedBps) : "";
         Connections = s.Connections;
         if (s.Bitfield != null) { Bitfield = s.Bitfield; NumPieces = s.NumPieces; }
         State = r.Status switch
         {
-            DownloadStatus.Finished => "Finished",
+            DownloadStatus.Finished or DownloadStatus.Seeding => "Finished",
             DownloadStatus.Failed or DownloadStatus.Expired => "Failed",
-            DownloadStatus.Downloading or DownloadStatus.Joining => "Running",
+            DownloadStatus.Downloading or DownloadStatus.Joining or DownloadStatus.GettingInfo => "Running",
             _ => "Paused",
         };
         Status = r.Status switch
@@ -66,6 +67,9 @@ public sealed class DownloadRow : Bindable
             DownloadStatus.Queued => "Waiting",
             DownloadStatus.Downloading => "Downloading",
             DownloadStatus.Joining => "Joining into .mp4",
+            DownloadStatus.GettingInfo => "Getting info",
+            DownloadStatus.PickingFiles => "Pick files",
+            DownloadStatus.Seeding => "Seeding",
             DownloadStatus.Paused => "Paused",
             DownloadStatus.Finished => "Done",
             DownloadStatus.Expired => r.Error ?? "Link expired",

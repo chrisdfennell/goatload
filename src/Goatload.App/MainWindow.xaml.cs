@@ -78,7 +78,7 @@ public partial class MainWindow : Window
         await _app.Manager.DeleteAsync(row.Id, deleteFiles: answer == 1);
     }
 
-    private void Open_Click(object sender, RoutedEventArgs e) => OpenSelected();
+    private async void Open_Click(object sender, RoutedEventArgs e) => await OpenSelectedAsync();
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
     {
@@ -89,19 +89,25 @@ public partial class MainWindow : Window
             Process.Start("explorer.exe", $"\"{row.Record.Dir}\"");
     }
 
-    private void OpenSelected()
+    private async Task OpenSelectedAsync()
     {
         var r = Model.Selected?.Record;
-        if (r is { Status: DownloadStatus.Finished } && File.Exists(r.FullPath))
+        if (r is { Status: DownloadStatus.PickingFiles })
+        {
+            // The picker was closed without a choice: open it again.
+            try { await _app.Manager.ReopenPickerAsync(r.Id); }
+            catch (Exception ex) { GoatDialog.Problem(this, "Couldn't open the file list", "The download engine didn't answer. Try again in a moment.", ex.Message); }
+        }
+        else if (r is { Status: DownloadStatus.Finished } && File.Exists(r.FullPath))
             Process.Start(new ProcessStartInfo(r.FullPath) { UseShellExecute = true });
     }
 
-    private void List_MouseDoubleClick(object sender, MouseButtonEventArgs e) => OpenSelected();
+    private async void List_MouseDoubleClick(object sender, MouseButtonEventArgs e) => await OpenSelectedAsync();
 
     private async void List_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Delete) await DeleteSelectedAsync();
-        else if (e.Key == Key.Enter) OpenSelected();
+        else if (e.Key == Key.Enter) await OpenSelectedAsync();
     }
 }
 

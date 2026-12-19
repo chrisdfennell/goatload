@@ -91,6 +91,39 @@
                 </Grid>
                 <CheckBox x:Name="CatchBoxCheck" Content="Show the catch box (off: start right away)" Margin="200,2,0,8" />
 
+                <TextBlock Text="Torrents" Style="{StaticResource Section}" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="200" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="When it's done" Style="{StaticResource Field}" />
+                    <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
+                        <RadioButton x:Name="SeedRadio" GroupName="Seed" Content="Seed until ratio" VerticalAlignment="Center" />
+                        <TextBox x:Name="RatioBox" Width="64" Margin="10,0,0,0" IsEnabled="{Binding IsChecked, ElementName=SeedRadio}"
+                                 ToolTip="Upload this many times the torrent's size, then stop" />
+                    </StackPanel>
+                    <RadioButton x:Name="StopRadio" Grid.Row="1" Grid.Column="1" GroupName="Seed" Content="Stop when finished" Margin="0,0,0,12" />
+                    <TextBlock Grid.Row="2" Text="BitTorrent port" Style="{StaticResource Field}" />
+                    <TextBox x:Name="PortBox" Grid.Row="2" Grid.Column="1" Width="110" HorizontalAlignment="Left" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="1024 to 65535; forward it in the router" Foreground="{DynamicResource TextDim}" Margin="120,0,0,8" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="3" Text="Magnets and .torrent" Style="{StaticResource Field}" VerticalAlignment="Top" Margin="0,6,12,8" />
+                    <StackPanel x:Name="HandlerOurs" Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">
+                        <Path Data="M2.5,7.5 L6,11 L13,3.5" Stroke="{DynamicResource Hay}" StrokeThickness="2.2" Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock Text="Goatload opens magnets and .torrent files" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel x:Name="HandlerOther" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8">
+                        <Button Style="{StaticResource PlainButton}" Content="Make Goatload the torrent app" HorizontalAlignment="Left" Click="ClaimHandlers_Click" />
+                        <TextBlock x:Name="HandlerNote" Foreground="{DynamicResource TextDim}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Grid>
+
                 <TextBlock Text="Windows and look" Style="{StaticResource Section}" />
                 <CheckBox x:Name="AutostartCheck" Content="Start with Windows, in the tray" Margin="200,0,0,10" />
                 <Grid>

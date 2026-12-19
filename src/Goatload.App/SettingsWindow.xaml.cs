@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -47,6 +48,11 @@ public partial class SettingsWindow : Window
         ExcludedBox.Text = string.Join(", ", s.ExcludedExts);
         CatchBoxCheck.IsChecked = s.ShowCatchBox;
         AutostartCheck.IsChecked = Autostart.IsOn(Registry.CurrentUser);
+        SeedRadio.IsChecked = s.SeedRatio != null;
+        StopRadio.IsChecked = s.SeedRatio == null;
+        RatioBox.Text = (s.SeedRatio ?? 1.0).ToString("0.0##", CultureInfo.InvariantCulture);
+        PortBox.Text = s.BtPort.ToString(CultureInfo.InvariantCulture);
+        ShowHandlerState();
         ThemeBox.ItemsSource = Themes.Select(t => t.Label).ToList();
         ThemeBox.SelectedIndex = Math.Max(0, Array.FindIndex(Themes, t => t.Value == s.Theme));
         Closed += (_, _) => { if (!_saved) _app.ApplyTheme(_start.Theme); };
@@ -64,6 +70,32 @@ public partial class SettingsWindow : Window
     {
         var dlg = new OpenFolderDialog { InitialDirectory = Directory.Exists(RootBox.Text) ? RootBox.Text : null };
         if (dlg.ShowDialog(this) == true) RootBox.Text = dlg.FolderName;
+    }
+
+    private void ShowHandlerState()
+    {
+        var state = Handlers.State(Registry.CurrentUser, Environment.ProcessPath!);
+        HandlerOurs.Visibility = state == HandlerState.Ours ? Visibility.Visible : Visibility.Collapsed;
+        HandlerOther.Visibility = state == HandlerState.Ours ? Visibility.Collapsed : Visibility.Visible;
+        HandlerNote.Text = state == HandlerState.TakenByOther
+            ? "Another app opens them now. Windows asks you to pick Goatload in Default apps."
+            : "Nothing opens them with Goatload yet.";
+    }
+
+    // Only on this click: nothing registers by itself. Windows guards the user's choice, so its own page takes over from there.
+    private void ClaimHandlers_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Handlers.Register(Registry.CurrentUser, Environment.ProcessPath!);
+            if (Handlers.State(Registry.CurrentUser, Environment.ProcessPath!) == HandlerState.TakenByOther)
+                Process.Start(new ProcessStartInfo("ms-settings:defaultapps") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        {
+            ErrorText.Text = "Couldn't register Goatload for torrents: " + ex.Message;
+        }
+        ShowHandlerState();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
@@ -85,7 +117,28 @@ public partial class SettingsWindow : Window
         var speed = Int(SpeedBox, 0, 10_000_000, "Speed limit");
         if (!double.TryParse(MinSizeBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var minMb) || minMb < 0)
             error ??= "Skip-under size must be a number of MB (0 catches everything).";
+        double? ratio = null;
+        if (SeedRadio.IsChecked == true)
+        {
+            if (double.TryParse(RatioBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var r) && r >= 0.1 && r <= 100) ratio = r;
+            else error ??= "Seed ratio must be a number from 0.1 to 100, like 1.0.";
+        }
+        var btPort = Int(PortBox, 1024, 65535, "BitTorrent port");
         if (error != null) { ErrorText.Text = error; return; }
+
+        // A new port only takes once aria2 starts again.
+        var restart = false;
+        if (btPort != _start.BtPort)
+        {
+            var answer = GoatDialog.Ask(this, "Restart the download engine?",
+                "The new BitTorrent port works once the engine starts again. Running downloads stop for a moment and carry on where they were.",
+                null,
+                new Choice("Cancel", IsCancel: true),
+                new Choice("At next start"),
+                new Choice("Restart now", ChoiceLook.Primary, IsDefault: true));
+            if (answer is not (1 or 2)) return;
+            restart = answer == 2;
+        }
 
         var s = _start with
         {
@@ -99,6 +152,8 @@ public partial class SettingsWindow : Window
             ShowCatchBox = CatchBoxCheck.IsChecked == true,
             StartWithWindows = AutostartCheck.IsChecked == true,
             Theme = SelectedTheme,
+            SeedRatio = ratio,
+            BtPort = btPort,
         };
 
         IsEnabled = false;
@@ -108,12 +163,22 @@ public partial class SettingsWindow : Window
             Autostart.Set(Registry.CurrentUser, s.StartWithWindows, Environment.ProcessPath!);
             await _app.ApplyEngineSettingsAsync(s);
             _saved = true;
-            Close();
         }
         catch (Exception ex)
         {
             IsEnabled = true;
             ErrorText.Text = "Couldn't save: " + ex.Message;
+            return;
         }
+        if (restart)
+        {
+            try { await _app.RestartEngineAsync(); }
+            catch (Exception ex)
+            {
+                GoatDialog.Problem(this, "The download engine didn't start again",
+                    "Your settings are saved. Quit Goatload from the tray and start it again; downloads carry on from where they were.", ex.Message);
+            }
+        }
+        Close();
     }
 }
