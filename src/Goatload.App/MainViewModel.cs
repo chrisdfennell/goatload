@@ -136,9 +136,9 @@ public sealed class MainViewModel : Bindable
         {
             if (byId.Remove(s.Record.Id, out var row))
             {
-                var before = row.Record.Status;
+                var (before, wasPrivate) = (row.Record.Status, row.Record.IsPrivate);
                 row.Update(s);
-                changedView |= before != s.Record.Status;
+                changedView |= before != s.Record.Status || wasPrivate != s.Record.IsPrivate;
             }
             else
             {
