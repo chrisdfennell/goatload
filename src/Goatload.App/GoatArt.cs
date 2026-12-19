@@ -33,12 +33,12 @@ public static class GoatArt
     }
 
     /// <summary>Renders the mark: hay-gold goat on a barn-red stamped square.</summary>
-    public static BitmapSource Render(int size)
+    public static BitmapSource Render(int size, Color? background = null)
     {
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
-            var barn = new SolidColorBrush(Color.FromRgb(0x9B, 0x33, 0x28));
+            var barn = new SolidColorBrush(background ?? Color.FromRgb(0x9B, 0x33, 0x28));
             var hay = new SolidColorBrush(Color.FromRgb(0xD8, 0xA9, 0x3E));
             var r = size * 0.14;
             dc.DrawRoundedRectangle(barn, null, new Rect(0, 0, size, size), r, r);
@@ -63,12 +63,14 @@ public static class GoatArt
         return ms.ToArray();
     }
 
-    /// <summary>--export-art: goatload.ico (PNG entries 16-256) and the extension's icon PNGs.</summary>
+    /// <summary>--export-art: goatload.ico (PNG entries 16-256), the extension's icon PNGs and the 300x300 store logo (goat on Dusk).</summary>
     public static void Export(string dir)
     {
         Directory.CreateDirectory(dir);
         foreach (var s in new[] { 16, 32, 48, 128 })
             File.WriteAllBytes(Path.Combine(dir, $"icon{s}.png"), Png(Render(s)));
+
+        File.WriteAllBytes(Path.Combine(dir, "store-logo-300.png"), Png(Render(300, Color.FromRgb(0x1E, 0x20, 0x23))));
 
         var sizes = new[] { 16, 24, 32, 48, 256 };
         var images = sizes.Select(s => Png(Render(s))).ToArray();
