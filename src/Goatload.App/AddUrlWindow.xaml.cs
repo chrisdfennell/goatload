@@ -44,6 +44,7 @@ public partial class AddUrlWindow : Window
     {
         if (IsPrivate && !_app.EnsurePrivateSetup(this)) { PrivateBox.IsChecked = false; return; }
         var privateFolder = _app.PrivateConfig?.Folder;
+        ErrorText.Visibility = Visibility.Collapsed;
         if (IsPrivate && FolderBox.Text.Length == 0)
         {
             try { FolderBox.Text = PrivateRules.TargetDir(true, privateFolder!, ""); }
@@ -86,7 +87,7 @@ public partial class AddUrlWindow : Window
         {
             IsEnabled = true;
             // A private add's error could name the file or the private folder.
-            ShowError(IsPrivate ? "Couldn't add. " + App.PrivateFolderUnreachable : "Couldn't add: " + ex.Message);
+            ShowError(IsPrivate ? "Couldn't add it. Check the folder and try again." : "Couldn't add: " + ex.Message);
         }
     }
 

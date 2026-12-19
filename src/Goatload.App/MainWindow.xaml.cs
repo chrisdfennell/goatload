@@ -90,12 +90,20 @@ public partial class MainWindow : Window
             if (_app.PrivateConfig == null) _app.EnsurePrivateSetup(this);
             else if (PinWindow.Unlock(this, _app.PrivateLock))
             {
-                Model.PrivateUnlocked = true;
-                Sidebar.SelectedItem = PrivateItem;
-                _app.ShowHiddenPrivateWindows();
+                ShowUnlocked();
+                return;
             }
             ShowPrivateNode();
         });
+    }
+
+    /// <summary>After a PIN unlock (the sidebar or a hidden private picker): Private opens and the boxes the lock hid come back.</summary>
+    public void ShowUnlocked()
+    {
+        Model.PrivateUnlocked = true;
+        Sidebar.SelectedItem = PrivateItem;
+        _app.ShowHiddenPrivateWindows();
+        ShowPrivateNode();
     }
 
     // The menu is for a row under the mouse, and only a public one (a private row is already private).

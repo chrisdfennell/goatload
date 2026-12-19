@@ -50,13 +50,6 @@ public partial class TorrentPickerWindow : Window
     /// <summary>The App hides it while Private is locked (a private row starts with the toggle on).</summary>
     public bool ShowsPrivate => IsPrivate;
 
-    /// <summary>Private off and the Torrents folder back (a public row's picker reopened while locked).</summary>
-    public void DropPrivate()
-    {
-        _folderEdited = false;
-        PrivateBox.IsChecked = false;
-    }
-
     private void PrivateBox_Changed(object sender, RoutedEventArgs e)
     {
         if (IsPrivate && !App.Current.EnsurePrivateSetup(this)) { PrivateBox.IsChecked = false; return; }

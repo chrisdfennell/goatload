@@ -196,7 +196,7 @@ public partial class CatchWindow : Window
         {
             IsEnabled = true;
             // A private add's error could name the file or the private folder.
-            ShowError(IsPrivate ? "Couldn't add it. " + App.PrivateFolderUnreachable : "Couldn't add it: " + ex.Message);
+            ShowError(IsPrivate ? "Couldn't add it. Check the folder and try again." : "Couldn't add it: " + ex.Message);
         }
     }
 

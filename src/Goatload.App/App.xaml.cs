@@ -301,10 +301,15 @@ public partial class App : Application
         if (Manager.Current.FirstOrDefault(s => s.Record.Id == id)?.Record is { IsPrivate: true } && !PrivateLock.IsUnlocked) return;
         if (_pickers.TryGetValue(id, out var open))
         {
+            // Hidden only by the lock (its Private toggle was on): the PIN first. Cancel keeps it hidden, Private still on,
+            // and the next unlock brings it back.
+            if (!open.IsVisible && !PrivateLock.IsUnlocked)
+            {
+                if (!PinWindow.Unlock(null, PrivateLock)) return;
+                if (_main != null) _main.ShowUnlocked(); else ShowHiddenPrivateWindows();
+            }
             if (!open.IsVisible)
             {
-                // A public row's picker the lock hid (its Private toggle was on): back without the private folder while locked.
-                if (!PrivateLock.IsUnlocked) open.DropPrivate();
                 _hiddenPrivate.Remove(open);
                 open.Show();
             }

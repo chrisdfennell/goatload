@@ -26,10 +26,10 @@ public partial class PinWindow : Window
     }
 
     /// <summary>Modal over <paramref name="owner"/>; true when the right PIN unlocked the lock.</summary>
-    public static bool Unlock(Window owner, PrivateLock privateLock)
+    public static bool Unlock(Window? owner, PrivateLock privateLock)
     {
         var w = new PinWindow(privateLock);
-        if (owner.IsLoaded) w.Owner = owner;
+        if (owner?.IsLoaded == true) w.Owner = owner;
         w.ShowDialog();
         return w._ok;
     }
