@@ -10,6 +10,7 @@
     <SolidColorBrush x:Key="Barn" Color="#9B3328" />
     <SolidColorBrush x:Key="Hay" Color="#D8A93E" />
     <SolidColorBrush x:Key="OnHay" Color="#1E2023" />
+    <SolidColorBrush x:Key="OnBarn" Color="#F4EFE4" />
     <SolidColorBrush x:Key="Hover" Color="#31353A" />
     <SolidColorBrush x:Key="Selected" Color="#3A2A26" />
     <sys:Boolean x:Key="IsDark">True</sys:Boolean>

@@ -33,5 +33,6 @@ public static class Aria2Args
         "--summary-interval=0",
         "--console-log-level=warn",
         "--show-console-readout=false",
+        "--enable-color=false", // its log goes into Goatload's details pane, not a terminal
     ];
 }

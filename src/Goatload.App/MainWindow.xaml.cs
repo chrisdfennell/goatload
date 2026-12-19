@@ -68,10 +68,14 @@ public partial class MainWindow : Window
     private async Task DeleteSelectedAsync()
     {
         if (Model.Selected is not { } row) return;
-        var answer = MessageBox.Show(this, $"Delete the file too?\n\n{row.Record.FileName}", "Delete download",
-            MessageBoxButton.YesNoCancel, MessageBoxImage.None, MessageBoxResult.No);
-        if (answer == MessageBoxResult.Cancel) return;
-        await _app.Manager.DeleteAsync(row.Id, deleteFiles: answer == MessageBoxResult.Yes);
+        var answer = GoatDialog.Ask(this, "Remove this download?",
+            "It comes off the list. The file stays on your disk unless you delete it too.",
+            row.Record.FileName,
+            new Choice("Cancel", IsCancel: true),
+            new Choice("Delete the file too", ChoiceLook.Danger),
+            new Choice("Remove from list", ChoiceLook.Primary, IsDefault: true));
+        if (answer is not (1 or 2)) return;
+        await _app.Manager.DeleteAsync(row.Id, deleteFiles: answer == 1);
     }
 
     private void Open_Click(object sender, RoutedEventArgs e) => OpenSelected();

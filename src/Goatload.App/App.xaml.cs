@@ -41,8 +41,8 @@ public partial class App : Application
             var aria2c = ToolPaths.Find("aria2c.exe");
             if (aria2c == null)
             {
-                MessageBox.Show("Goatload can't find aria2c.exe next to it (tools\\aria2). Reinstall Goatload, or run scripts\\get-tools.ps1 in the source folder.",
-                    "Goatload", MessageBoxButton.OK, MessageBoxImage.Error);
+                GoatDialog.Problem(null, "The download engine is missing",
+                    "Goatload needs aria2c.exe in its tools\\aria2 folder. Reinstall Goatload, or run scripts\\get-tools.ps1 in the source folder.");
                 Shutdown(1);
                 return;
             }
@@ -67,7 +67,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Goatload couldn't start: " + ex.Message, "Goatload", MessageBoxButton.OK, MessageBoxImage.Error);
+            GoatDialog.Problem(null, "Goatload couldn't start", "Close it and start it again. If it keeps happening, this is what went wrong:", ex.Message);
             await ShutdownEnginesAsync();
             Shutdown(1);
         }

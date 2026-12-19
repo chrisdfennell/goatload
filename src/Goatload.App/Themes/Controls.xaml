@@ -114,6 +114,13 @@
         <Setter Property="Foreground" Value="{DynamicResource OnHay}" />
     </Style>
 
+    <!-- For the one choice that destroys something (deleting a file). -->
+    <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource PlainButton}">
+        <Setter Property="Background" Value="{DynamicResource Barn}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Barn}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnBarn}" />
+    </Style>
+
     <Style TargetType="TextBox">
         <Setter Property="Background" Value="{DynamicResource Panel}" />
         <Setter Property="Foreground" Value="{DynamicResource Text}" />

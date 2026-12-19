@@ -32,6 +32,7 @@ public sealed class Aria2ArgsTests
     [InlineData("--console-log-level=warn")]
     [InlineData("--no-conf=true")]
     [InlineData("--show-console-readout=false")]
+    [InlineData("--enable-color=false")]
     public void Build_ContainsPinnedArgs(string arg) => Assert.Contains(arg, Args);
 
     [Fact]
