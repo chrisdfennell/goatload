@@ -22,6 +22,8 @@ public static class Program
             return RegisterNativeHost(args);
         if (args.Length > 0 && args[0] is "--register-handlers" or "--unregister-handlers")
             return RegisterHandlers(args[0] == "--register-handlers");
+        if (args.Length > 0 && args[0] is "--setup" or "--uninstall-cleanup")
+            return Setup(args);
         if (args.Length >= 2 && args[0] == "--export-art")
             return ExportArt(args[1]);
 
@@ -97,6 +99,31 @@ public static class Program
             if (register) Handlers.Register(Registry.CurrentUser, Environment.ProcessPath!);
             else Handlers.Unregister(Registry.CurrentUser);
             AssociationsChanged();
+            return 0;
+        }
+        catch (Exception)
+        {
+            return 1;
+        }
+    }
+
+    /// <summary>--setup [--autostart] [--handlers] / --uninstall-cleanup: what the installer calls. Exit code 0 = done.</summary>
+    private static int Setup(string[] args)
+    {
+        try
+        {
+            if (args[0] == "--setup")
+            {
+                var handlers = args.Contains("--handlers");
+                var ids = Path.Combine(AppContext.BaseDirectory, "ids.json");
+                SetupCommand.Install(Registry.CurrentUser, Environment.ProcessPath!, AppPaths.Data, ids, args.Contains("--autostart"), handlers);
+                if (handlers) AssociationsChanged();
+            }
+            else
+            {
+                SetupCommand.Uninstall(Registry.CurrentUser, AppPaths.Data);
+                AssociationsChanged();
+            }
             return 0;
         }
         catch (Exception)

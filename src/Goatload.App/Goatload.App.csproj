@@ -17,6 +17,7 @@
     <Using Remove="System.Drawing" />
     <Using Include="System.IO" />
     <Resource Include="goatload.ico" />
+    <None Include="..\..\extension\ids.json" Link="ids.json" CopyToOutputDirectory="PreserveNewest" />
     <ApplicationDefinition Remove="App.xaml" />
     <Page Include="App.xaml" />
     <ProjectReference Include="..\Goatload.Core\Goatload.Core.csproj" />
