@@ -53,10 +53,8 @@ public sealed class Aria2Process : IAsyncDisposable
 
         var p = Process.Start(psi) ?? throw new InvalidOperationException("aria2c did not start");
         var self = new Aria2Process(p, cfg.RpcPort, cfg.Secret);
-        p.OutputDataReceived += (_, e) => self.Keep(e.Data);
-        p.ErrorDataReceived += (_, e) => self.Keep(e.Data);
-        p.BeginOutputReadLine();
-        p.BeginErrorReadLine();
+        _ = ProcessPipes.ReadLinesAsync(p.StandardOutput, self.Keep);
+        _ = ProcessPipes.ReadLinesAsync(p.StandardError, self.Keep);
 
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (true)
@@ -79,9 +77,8 @@ public sealed class Aria2Process : IAsyncDisposable
         }
     }
 
-    private void Keep(string? line)
+    private void Keep(string line)
     {
-        if (line == null) return;
         lock (_output)
         {
             _output.Enqueue(line);

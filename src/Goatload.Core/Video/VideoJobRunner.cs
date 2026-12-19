@@ -145,18 +145,13 @@ public sealed class VideoJobRunner(string ytDlpPath, string? ffmpegDir, string t
         {
             ChildJob.Add(p); // yt-dlp and its ffmpeg never outlive Goatload, even after a crash
             using var reg = ct.Register(() => { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } });
-            var outTask = PumpAsync(p.StandardOutput, onOutLine ?? onErrLine);
-            var errTask = PumpAsync(p.StandardError, onErrLine);
+            var outTask = ProcessPipes.ReadLinesAsync(p.StandardOutput, onOutLine ?? onErrLine);
+            var errTask = ProcessPipes.ReadLinesAsync(p.StandardError, onErrLine);
             await p.WaitForExitAsync(CancellationToken.None);
             await Task.WhenAll(outTask, errTask);
             // Canceled after a clean exit is a finished job: its file must be kept, not dropped with the work folder.
             return ct.IsCancellationRequested && p.ExitCode != 0 ? null : p.ExitCode;
         }
-    }
-
-    private static async Task PumpAsync(StreamReader reader, Action<string> onLine)
-    {
-        while (await reader.ReadLineAsync() is { } line) onLine(line);
     }
 
     private string? WriteCookies(IReadOnlyList<BrowserCookie> cookies)

@@ -26,7 +26,7 @@ public static class YtDlpUpdate
         {
             using var p = Process.Start(psi)!;
             // Drain both pipes so a chatty update can't block on a full buffer.
-            var drain = Task.WhenAll(p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
+            var drain = Task.WhenAll(ProcessPipes.ReadLinesAsync(p.StandardOutput, _ => { }), ProcessPipes.ReadLinesAsync(p.StandardError, _ => { }));
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
             try { await p.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException)
