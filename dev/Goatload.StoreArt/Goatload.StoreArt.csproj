@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Dev-only: renders the store screenshots, promo tiles and icons. Not shipped, not in the installer. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <ProjectReference Include="..\..\src\Goatload.App\Goatload.App.csproj" />
+    <ProjectReference Include="..\..\src\Goatload.Core\Goatload.Core.csproj" />
+  </ItemGroup>
+</Project>

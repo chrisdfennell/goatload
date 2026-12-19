@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/dev/">
+    <Project Path="dev/Goatload.StoreArt/Goatload.StoreArt.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Goatload.App/Goatload.App.csproj" />
     <Project Path="src/Goatload.Core/Goatload.Core.csproj" />
