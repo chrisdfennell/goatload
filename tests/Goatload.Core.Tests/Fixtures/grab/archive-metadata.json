@@ -1,0 +1,25 @@
+{
+  "created": 1766000000,
+  "dir": "/2/items/old-film-reels-1925",
+  "metadata": {
+    "identifier": "old-film-reels-1925",
+    "mediatype": "movies",
+    "title": "Old Film Reels (1925)"
+  },
+  "files": [
+    { "name": "Reel 2.mp4", "source": "derivative", "format": "h.264", "size": "52428800" },
+    { "name": "Reel 1.mp4", "source": "original", "format": "MPEG4", "size": "104857600" },
+    { "name": "stills/Café scene.jpg", "source": "original", "format": "JPEG", "size": "204800" },
+    { "name": "stills/Title card #1.png", "source": "original", "format": "PNG", "size": 1024 },
+    { "name": "notes.txt", "source": "original", "format": "Text" },
+    { "name": "old-film-reels-1925_meta.xml", "source": "metadata", "format": "Metadata", "size": "900" },
+    { "name": "old-film-reels-1925_files.xml", "source": "original", "format": "Metadata" },
+    { "name": "old-film-reels-1925_meta.sqlite", "source": "original", "format": "Metadata", "size": "20480" },
+    { "name": "old-film-reels-1925_archive.torrent", "source": "metadata", "format": "Archive BitTorrent", "size": "4000" },
+    { "name": "old-film-reels-1925_reviews.xml", "source": "original", "format": "Metadata", "size": "300" },
+    { "name": "__ia_thumb.jpg", "source": "original", "format": "Item Tile", "size": "8000" },
+    { "name": "old-film-reels-1925.thumbs/Reel 1_000001.jpg", "source": "derivative", "format": "Thumbnail", "size": "5000" },
+    { "name": "stills/Café scene_thumb.jpg", "source": "derivative", "format": "JPEG Thumb", "size": "4000" },
+    { "name": "history.sqlite", "source": "original", "format": "SQLite", "size": "1000" }
+  ]
+}

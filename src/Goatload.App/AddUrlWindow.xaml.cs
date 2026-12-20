@@ -1,7 +1,9 @@
+using System.Net.Http;
 using System.Windows;
 using Goatload.Core;
 using Goatload.Core.Downloads;
 using Goatload.Core.Files;
+using Goatload.Core.Grab;
 using Goatload.Core.Private;
 using Goatload.Core.Ui;
 
@@ -10,8 +12,11 @@ namespace Goatload.App;
 public partial class AddUrlWindow : Window
 {
     private const string Auto = "Auto";
+    private static readonly HttpClient Http = new();
     private readonly App _app;
     private bool _privateTouched;
+    private CancellationTokenSource? _pageCheck;
+    private Uri? _page;
 
     public AddUrlWindow(App app)
     {
@@ -27,6 +32,7 @@ public partial class AddUrlWindow : Window
         catch (System.Runtime.InteropServices.COMException) { } // clipboard busy in another app
         UrlBox.Text = string.Join(Environment.NewLine, UrlText.Extract(clip).Select(u => u.OriginalString));
         Loaded += (_, _) => { UrlBox.Focus(); UrlBox.CaretIndex = UrlBox.Text.Length; };
+        Closed += (_, _) => _pageCheck?.Cancel();
     }
 
     private bool IsPrivate => PrivateBox.IsChecked == true;
@@ -36,6 +42,32 @@ public partial class AddUrlWindow : Window
     {
         if (!_privateTouched)
             PrivateBox.IsChecked = PrivateRules.DefaultPrivate(false, _app.PrivateConfig?.Sites ?? [], [.. UrlText.Extract(UrlBox.Text)]);
+        CheckForPage();
+    }
+
+    /// <summary>One link that is a page (HTML, or an archive.org item): offer to grab its files instead.</summary>
+    private async void CheckForPage()
+    {
+        _pageCheck?.Cancel();
+        GrabOffer.Visibility = Visibility.Collapsed;
+        var urls = UrlText.Extract(UrlBox.Text);
+        if (urls.Count != 1) return;
+        var cts = _pageCheck = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(400, cts.Token); // still typing
+            if (!await Grabber.IsPageAsync(Http, urls[0], cts.Token) || cts.IsCancellationRequested) return;
+            _page = urls[0];
+            GrabOffer.Visibility = Visibility.Visible;
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void Grab_Click(object sender, RoutedEventArgs e)
+    {
+        if (_page == null || IsPrivate && !_app.EnsurePrivateSetup(this)) return;
+        new GrabWindow(_app, _page, IsPrivate).Show();
+        Close();
     }
 
     private void PrivateBox_Click(object sender, RoutedEventArgs e) => _privateTouched = true;

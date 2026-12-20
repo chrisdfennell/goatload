@@ -10,6 +10,7 @@ internal static class Cli
     private static readonly Dictionary<string, string> GroupTitles = new()
     {
         [""] = "Downloads",
+        ["grab"] = "Grab a whole page",
         ["video"] = "Video",
         ["torrent"] = "Torrents",
         ["settings"] = "Settings",
@@ -54,6 +55,15 @@ internal static class Cli
             return (int)CommandError.Usage;
         }
 
+        // grab without --yes: show what it would queue (its list command, same filters) and queue nothing.
+        var preview = c.Flags.HasFlag(CommandFlags.Confirm) && !yes;
+        if (preview)
+        {
+            var list = Catalog.Find(c.Name + " list")!;
+            args = new JsonObject([.. args.Where(p => list.Args.Any(a => a.Name == p.Key)).Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone()))]);
+            c = list;
+        }
+
         var msg = new JsonObject { ["type"] = "cmd", ["name"] = c.Name, ["args"] = args };
         if (c.Pin != PinPrompt.None)
         {
@@ -96,6 +106,8 @@ internal static class Cli
         if (c.Name == "private lock") Session.Delete();
         var text = json ? (result?.ToJsonString(Render.Indented) ?? "null") : Render.Human(c, result);
         if (text.Length > 0) stdout.WriteLine(text);
+        if (preview && result is JsonArray { Count: > 0 } rows)
+            (json ? stderr : stdout).WriteLine($"Nothing was queued yet: add --yes to download {(rows.Count == 1 ? "this file" : $"these {rows.Count} files")}.");
         return 0;
     }
 
@@ -149,7 +161,7 @@ internal static class Cli
         sb.AppendLine();
         sb.AppendLine("On every command:");
         sb.AppendLine("  --json    Print the answer as JSON, for scripts.");
-        sb.AppendLine("  --yes     Go ahead with a command that deletes something.");
+        sb.AppendLine("  --yes     Go ahead with a command that deletes something, or queue what grab lists.");
         sb.AppendLine("  --help    Show the command's arguments.");
         sb.AppendLine();
         sb.AppendLine("goatload mcp runs an MCP server on stdin and stdout, so an AI assistant can use Goatload.");
@@ -180,6 +192,7 @@ internal static class Cli
         }
         if (c.Pin != PinPrompt.None) sb.AppendLine().AppendLine("The PIN is asked for at a prompt and never shows.");
         if (c.Destructive) sb.AppendLine().AppendLine("This deletes something: add --yes to go ahead.");
+        if (c.Flags.HasFlag(CommandFlags.Confirm)) sb.AppendLine().AppendLine("Without --yes it only lists the files it would download.");
         return sb.ToString().TrimEnd();
     }
 }

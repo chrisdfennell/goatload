@@ -22,6 +22,8 @@ public sealed class FakeHost : ICommandHost, IDisposable
     public int EngineRestarts { get; private set; }
     public List<string> Calls { get; } = [];
     public RegistryKey UserRegistry { get; }
+    public FakeWeb Web { get; } = new();
+    public HttpClient Http { get; }
 
     public FakeHost()
     {
@@ -30,6 +32,7 @@ public sealed class FakeHost : ICommandHost, IDisposable
         Video = new VideoJobRunner(Path.Combine(Root, "no-yt-dlp.exe"), null, Path.Combine(Root, "tmp"));
         Manager = new DownloadManager(Store, Aria, () => Settings, TimeProvider.System, torrentsDir: Path.Combine(Root, "torrents"));
         UserRegistry = Registry.CurrentUser.CreateSubKey(_regPath);
+        Http = new HttpClient(Web);
     }
 
     public string PrivateFolder => Path.Combine(Root, "vault");

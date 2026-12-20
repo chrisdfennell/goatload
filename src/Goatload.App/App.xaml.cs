@@ -45,7 +45,7 @@ public partial class App : Application
     {
         foreach (Window w in Windows)
         {
-            if (!w.IsVisible || w is not (CatchWindow { ShowsPrivate: true } or TorrentPickerWindow { ShowsPrivate: true })) continue;
+            if (!w.IsVisible || w is not (CatchWindow { ShowsPrivate: true } or TorrentPickerWindow { ShowsPrivate: true } or GrabWindow { ShowsPrivate: true })) continue;
             w.Hide();
             _hiddenPrivate.Add(w);
             w.Closed += (_, _) => _hiddenPrivate.Remove(w);

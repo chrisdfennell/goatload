@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Goatload.Core.Downloads;
 using Goatload.Core.Files;
+using Goatload.Core.Grab;
 using Goatload.Core.Ipc;
 using Goatload.Core.Private;
 using Goatload.Core.Setup;
@@ -56,6 +57,15 @@ public sealed class CommandRunner
                 _host.OpenFolder(r);
                 return Message($"Opened the folder of {r.Id}.");
             },
+            ["grab list"] = async c => new JsonArray([.. (await PickAsync(c)).Files.Select(f => (JsonNode)new JsonObject
+            {
+                ["index"] = f.Index,
+                ["path"] = f.Path,
+                ["sizeBytes"] = f.Size,
+                ["type"] = f.Type,
+                ["url"] = f.Url,
+            })]),
+            ["grab"] = GrabAsync,
             ["video add"] = AddVideoAsync,
             ["video qualities"] = QualitiesAsync,
             ["torrent add"] = AddTorrentAsync,
@@ -360,6 +370,39 @@ public sealed class CommandRunner
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var options = await _host.Video.ProbeAsync(new VideoRequest(PageUrl(c), null, [], [], null), cts.Token);
         return new JsonArray([.. options.Select(o => (JsonNode)new JsonObject { ["height"] = o.Height, ["label"] = o.Label, ["approxBytes"] = o.ApproxBytes })]);
+    }
+
+    // ---- grab
+
+    private async Task<(Uri Page, bool IsPrivate, GrabPage Scan, IReadOnlyList<GrabFile> Files)> PickAsync(Call c)
+    {
+        var page = PageUrl(c);
+        var isPrivate = IsPrivate(c, page);
+        GrabPage scan;
+        using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90)))
+        {
+            try { scan = await Grabber.ScanAsync(_host.Http, page, null, c.Args.Flag("subfolders"), cts.Token); }
+            catch (GrabException e) { throw Fail(e.Message); }
+        }
+        return (page, isPrivate, scan, Grabber.Pick(scan.Files, c.Args.List("only"), [.. c.Args.Ints("files")], c.Args.Flag("extras")));
+    }
+
+    private async Task<JsonNode?> GrabAsync(Call c)
+    {
+        var (page, isPrivate, scan, files) = await PickAsync(c);
+        if (files.Count == 0) throw Fail("Nothing on that page matches. Nothing was queued; see what's there with goatload grab list.");
+        var folder = c.Args.Text("folder") is { Length: > 0 } ? Folder(c, isPrivate, Category.Other)
+            : Path.Combine(PrivateRules.TargetDir(isPrivate, _host.PrivateConfig?.Folder ?? "", _host.Settings.DownloadRoot), scan.Folder);
+        var start = !c.Args.Flag("later");
+        foreach (var f in files)
+        {
+            var (dir, name) = Grabber.Target(folder, f);
+            await Guard(isPrivate, () => _host.Manager.AddAsync(
+                new NewDownload(f.Url, null, page.OriginalString, name, dir, Categorizer.For(name), null, isPrivate), start));
+        }
+        var n = files.Count == 1 ? "1 file" : $"{files.Count:N0} files";
+        return Message((isPrivate ? $"Queued {n}." : $"Queued {n} into {folder}.")
+            + (scan.Capped ? $" The page links to more than {Grabber.MaxFiles:N0} files; only the first {Grabber.MaxFiles:N0} were looked at." : ""));
     }
 
     // ---- torrents

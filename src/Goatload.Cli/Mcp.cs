@@ -15,7 +15,8 @@ internal static class Mcp
     private const string Instructions =
         "Goatload is a download manager for Windows that runs in the tray. Downloads have numbers (id) from list_downloads; " +
         "most tools take one. Sizes are in bytes, speeds in bytes per second. Torrents wait for their files to be picked: " +
-        "add_torrent, then list_torrent_files, then start_torrent. Folders are full Windows paths.";
+        "add_torrent, then list_torrent_files, then start_torrent. To download the files a web page links to: list_page_files, " +
+        "show the person what's there, then grab_page_files with the same filters or the file numbers they want. Folders are full Windows paths.";
 
     public static IReadOnlyList<CommandDef> Commands { get; } = [.. Catalog.All.Where(c => c.ForMcp)];
 
@@ -31,7 +32,7 @@ internal static class Mcp
         {
             ReadOnlyHint = c.ReadOnly,
             DestructiveHint = c.Destructive,
-            OpenWorldHint = c.Name is "add" or "video add" or "video qualities" or "torrent add",
+            OpenWorldHint = c.Name is "add" or "video add" or "video qualities" or "torrent add" or "grab" or "grab list",
         },
     };
 

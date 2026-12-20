@@ -23,6 +23,8 @@ public enum CommandFlags
     Private = 4,
     /// <summary>Command line only, for another reason (see the command).</summary>
     CliOnly = 8,
+    /// <summary>The command line shows what it would do (its "list" command) and does it only with --yes.</summary>
+    Confirm = 16,
 }
 
 /// <summary>Which PINs the command line asks for (never as an argument: it would land in shell history).</summary>
@@ -58,6 +60,16 @@ public static class Catalog
     private static Arg Later => new("later", ArgType.Bool, "Add it paused instead of starting it.");
     private static Arg Private(string help) => new("private", ArgType.Bool, help, PrivateOnly: true);
 
+    /// <summary>What grab list and grab share, so grab without --yes can show its list.</summary>
+    private static Arg[] GrabArgs =>
+    [
+        new("url", ArgType.Text, "The page: an archive.org item, a folder listing or any web page.", Required: true, Positional: true),
+        new("only", ArgType.List, "Only these types or categories, like .zip,.pdf or video."),
+        new("files", ArgType.IntList, "Only these file numbers, from grab list, like 1,3."),
+        new("subfolders", ArgType.Bool, "For a folder listing: go into its subfolders too (3 deep at most)."),
+        new("extras", ArgType.Bool, "Include archive.org's own files about the item, checksums and signatures."),
+    ];
+
     public static readonly IReadOnlyList<CommandDef> All =
     [
         // Downloads: the main window's toolbar, list and details pane.
@@ -87,6 +99,17 @@ public static class Catalog
         new("open", "open_download", "Open a finished download with its program (command line only: it can run what was downloaded).",
             CommandFlags.CliOnly, [Id()]),
         new("open-folder", "open_download_folder", "Open the folder a download is in, in File Explorer.", CommandFlags.None, [Id()]),
+
+        // Grab: every file a page links to.
+        new("grab list", "list_page_files", "List the files a web page links to, numbered: an archive.org item's files, a folder listing or a page's file links.",
+            CommandFlags.ReadOnly, GrabArgs, Columns: ["index", "path", "sizeBytes", "type"]),
+        new("grab", "grab_page_files", "Download the files a web page links to, each as its own download, into one folder named after the page.",
+            CommandFlags.Confirm, Args:
+        [
+            .. GrabArgs,
+            Folder("Folder to save into; default: a folder named after the item or page, in Goatload's download folder."),
+            Later,
+        ]),
 
         // Video: the catch box for a video page.
         new("video add", "add_video", "Download the video on a web page as one .mp4 (yt-dlp).", CommandFlags.None,

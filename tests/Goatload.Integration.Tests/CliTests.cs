@@ -169,7 +169,7 @@ public sealed class McpServerTests
     public void Tools_are_built_from_the_catalog()
     {
         Assert.Equal(Catalog.All.Where(c => c.ForMcp).Select(c => c.Tool), Mcp.Tools().Select(t => t.Name));
-        Assert.Equal(24, Mcp.Tools().Count);
+        Assert.Equal(26, Mcp.Tools().Count);
     }
 
     [Fact]
@@ -230,6 +230,19 @@ public sealed class CliEndToEndTests
         Assert.Equal("8", (await g.JsonAsync("settings", "get", "connections"))["value"]!.GetValue<string>());
         Assert.Equal(2, (await g.RunAsync("settings", "set", "connections", "99")).Code);
         Assert.Contains("download-root", (await g.RunAsync("settings", "list")).Out);
+
+        // Grab: without --yes it only lists; with it each file is its own download, in a folder named after the page.
+        var links = server.Url("/links").ToString();
+        var before = (await g.JsonAsync("list")).AsArray().Count;
+        var (grabCode, grabOut, _) = await g.RunAsync("grab", links);
+        Assert.Equal(0, grabCode);
+        Assert.Contains("two.zip", grabOut);
+        Assert.Contains("--yes", grabOut);
+        Assert.Equal(before, (await g.JsonAsync("list")).AsArray().Count);
+        Assert.Equal(0, (await g.RunAsync("grab", links, "--only", ".zip", "--later", "--yes")).Code);
+        var grabbed = (await g.JsonAsync("list")).AsArray();
+        Assert.Equal(before + 1, grabbed.Count);
+        Assert.Contains(grabbed, r => r!["name"]!.GetValue<string>() == "two.zip" && r["folder"]!.GetValue<string>() == Path.Combine(g.Downloads, "links"));
 
         // Private: the PIN prompt needs a terminal, so piped input is refused; the rest goes as the prompt would send it.
         Assert.Equal(2, (await g.RunAsync("private", "unlock")).Code);

@@ -99,6 +99,11 @@ public sealed class TestServer : IAsyncDisposable
         {
             ctx.Response.StatusCode = 403; // a page behind a bot check: yt-dlp can't read it, the browser could
         }
+        else if (path == "/links")
+        {
+            ctx.Response.ContentType = "text/html";
+            await ctx.Response.WriteAsync("<title>Two files</title><a href=\"file/one.bin\">one</a> <a href=\"/file/two.zip\">two</a> <a href=\"/about\">about</a>");
+        }
         else if (path == "/plain")
         {
             ctx.Response.ContentType = "text/plain";
