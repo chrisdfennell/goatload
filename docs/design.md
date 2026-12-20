@@ -14,12 +14,12 @@ Success: Chris uninstalls IDM and doesn't miss it.
 ## What he downloads (his words, summarized)
 
 - **Software:** big files from ordinary download links.
-- **Adult video:** from video sites, which mostly stream in pieces (HLS `.m3u8`, DASH `.mpd`),
+- **Video:** from video sites, which mostly stream in pieces (HLS `.m3u8`, DASH `.mpd`),
   sometimes plain `.mp4`.
 - **Torrents:** `.torrent` files and magnet links.
 
-He does not use private or incognito windows. He wants a **private mode** so these downloads
-are not on screen when the kids walk past.
+He does not use private or incognito windows. He wants a **private mode** so chosen downloads
+stay off the screen when someone walks past.
 
 ## Goals
 
@@ -158,8 +158,8 @@ package.
 
 ## Private mode
 
-Threat model: someone glancing at the screen or opening the app while Chris is logged in. Not a
-forensic or "another person with Chris's password" defense.
+Threat model: someone glancing at the screen or opening the app while the user is logged in. Not a
+forensic or "another person with the user's password" defense.
 
 - **What is private:** any download from a site on Chris's private list (domain and its
   subdomains), anything sent with "Download privately", and anything he marks private in the app.
@@ -295,11 +295,9 @@ script or an AI assistant.
   tests; aria2 integration tests run against the real aria2c and a local test HTTP server
   (segmented download, pause/resume, resume after killing aria2).
 - yt-dlp path tested against a local HLS stream served by the test server.
-- **Real-site check:** Chris's main video site is one big adult tube site, named to Vickie in chat
-  and kept out of the repo (yt-dlp has an extractor for it).
-  The release check is grabbing a video there through Edge, by hand. No site names in code,
-  tests or commits: the private-site list starts empty and the first-run setup asks Chris to fill
-  it (Vickie's call, so the repo can go public one day without awkwardness).
+- **Real-site check:** the release check is grabbing a video from a real streaming site through
+  Edge, by hand. No site names in code, tests or commits: the private-site list starts empty and
+  the first-run setup asks the user to fill it.
 - Extension: tests for rule matching and message shape; manual check in Chrome, Edge, Firefox.
 - Command line and MCP: unit tests for the catalog, argument parsing, settings keys and every command (on a fake
   engine); end-to-end tests run `goatload.exe` against a real `Goatload.exe` in its own data folder
