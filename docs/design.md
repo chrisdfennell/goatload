@@ -42,7 +42,8 @@ are not on screen when the kids walk past.
 
 Things IDM has that Chris didn't mention; left out until he asks.
 
-- Scheduler, multiple named queues, site grabber/spider, "Tell a friend", speed-test extras.
+- Scheduler, multiple named queues, whole-site spider (Grab, added after 1.0, takes one page or one folder listing
+  three deep), "Tell a friend", speed-test extras.
 - DRM-protected streams (Netflix, Disney+ and the like). Not possible, not attempted.
 - macOS/Linux. Windows 11 only.
 - Publishing the extensions in the Chrome Web Store or Microsoft Edge Add-ons (see Distribution).

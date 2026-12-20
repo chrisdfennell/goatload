@@ -7,7 +7,7 @@ $tools = @(
         Name   = 'aria2'
         Url    = 'https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip'
         Sha256 = '67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288'
-        Pick   = @('aria2c.exe')       # files to take out of the zip
+        Pick   = @('aria2c.exe', 'COPYING', 'LICENSE.OpenSSL') # files to take out of the zip; the GPL wants its license text shipped with the exe
         Target = 'aria2'               # folder under tools\
     }
     @{
@@ -23,7 +23,7 @@ $tools = @(
         Name   = 'ffmpeg'
         Url    = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip'
         Sha256 = 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
-        Pick   = @('ffmpeg.exe', 'ffprobe.exe')
+        Pick   = @('ffmpeg.exe', 'ffprobe.exe', 'LICENSE')
         Target = 'ffmpeg'
     }
 )

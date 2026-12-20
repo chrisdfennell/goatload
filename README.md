@@ -217,7 +217,7 @@ Bug reports and ideas go in [Issues](https://github.com/chrisdfennell/goatload/i
 
 ## Credits
 
-Goatload does the paperwork; these projects do the hauling. It ships them as separate, unmodified programs in `tools\`, at the versions pinned in [`scripts/get-tools.ps1`](scripts/get-tools.ps1):
+Goatload does the paperwork; these projects do the hauling. It ships them as separate, unmodified programs in `tools\`, each with its license text, at the versions pinned in [`scripts/get-tools.ps1`](scripts/get-tools.ps1):
 
 | Engine | Used for | Build | License |
 |---|---|---|---|

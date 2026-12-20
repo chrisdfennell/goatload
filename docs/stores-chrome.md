@@ -47,8 +47,8 @@ Dashboard → **New item** → choose the zip. Then fill each tab from `store/ch
   - Remote code: **No**.
   - Data usage: tick Web history, Authentication information and Website content (the store wants local-only
     handling disclosed too), and the three certifications.
-  - Privacy policy: the store wants an address. Put `store/privacy.md` on a public page you control (a public
-    gist works) and paste its address.
+  - Privacy policy: the store wants an address: `https://goatload.win/privacy/`, kept in step with
+    `store/privacy.md`.
 - **Distribution**: free, all regions, visibility **Unlisted**. Not Public (nobody else needs to find it), not
   Private (a private item is served only to signed-in testers, so the installer's entry couldn't fetch it).
 
