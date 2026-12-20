@@ -37,7 +37,7 @@ In Partner Center, choose **Create new extension** and drop the zip on "Upload p
   - Permission justification: one box per permission. Paste the lines from `store/edge-listing.md` under "Permissions: why each one". Use the `host access` line for host permissions / `<all_urls>`.
   - Remote code: **No, I am not using remote code**.
   - Data usage: nothing reaches you or any server. Data goes only to the app on the same PC, over native messaging. So tick no data types, then tick the three certification boxes. If a reviewer asks, the privacy policy explains the hand-off to the local app.
-  - Privacy policy URL: required, because the extension reads cookies. Publish the text of `store/privacy.md` as a public page, for example a page on the Ghost blog or a public gist (the repo is private, so a GitHub link won't work). Paste that page's address here. Don't add the address to `store/`: `listing.test.js` keeps that folder free of URLs.
+  - Privacy policy URL: required, because the extension reads cookies. Use the privacy page on goatload.win (`https://goatload.win/privacy/`, the one the README links), kept in step with `store/privacy.md`. Don't add the address to `store/`: `listing.test.js` keeps that folder free of URLs.
 - **Store listings** > English > Edit details
   - Name and short description: these come from the manifest and can't be edited here.
   - Description: paste the "Description" section of `store/edge-listing.md`. It's over the 250-character minimum.

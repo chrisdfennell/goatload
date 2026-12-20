@@ -115,7 +115,7 @@ It needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dot
 
 **Getting the installer**
 
-- **Releases:** download `Goatload-Setup-1.0.0.exe` from the [latest release](https://github.com/chrisdfennell/goatload/releases/latest). It isn't code-signed yet, so Windows SmartScreen may stop it the first time: choose **More info**, then **Run anyway**.
+- **Releases:** download `Goatload-Setup-<version>.exe` from the [latest release](https://github.com/chrisdfennell/goatload/releases/latest). It isn't code-signed yet, so Windows SmartScreen may stop it the first time: choose **More info**, then **Run anyway**.
 - **Latest build:** every push to `main` builds the installer. Open the newest green run of the [Build workflow on main](https://github.com/chrisdfennell/goatload/actions/workflows/build.yml?query=branch%3Amain), and download the `goatload-<commit>` artifact at the bottom (you need to be signed in to GitHub). It holds `Goatload-Setup-<version>.exe` and the extension zips. Artifacts are kept for 30 days.
 - **Build it yourself:** see [below](#build-it-yourself).
 
@@ -217,7 +217,7 @@ Bug reports and ideas go in [Issues](https://github.com/chrisdfennell/goatload/i
 
 ## Credits
 
-Goatload does the paperwork; these projects do the hauling. It ships them as separate, unmodified programs in `tools\`, at the versions pinned in [`scripts/get-tools.ps1`](scripts/get-tools.ps1):
+Goatload does the paperwork; these projects do the hauling. It ships them as separate, unmodified programs in `tools\`, each with its license text, at the versions pinned in [`scripts/get-tools.ps1`](scripts/get-tools.ps1):
 
 | Engine | Used for | Build | License |
 |---|---|---|---|

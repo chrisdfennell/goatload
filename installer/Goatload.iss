@@ -190,7 +190,7 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if not QuitGoatload() then
-    Result := 'Goatload is still running. Quit it from its tray icon, then run Setup again.';
+    Result := 'Goatload is still running. Quit it from its tray icon, close anything using the goatload command (an AI assistant''s MCP server too), then run Setup again.';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -222,6 +222,7 @@ begin
   DeleteFile(Data + 'private.bin');
   DeleteFile(Data + 'private.bin.tmp');
   DeleteFile(Data + 'dht.dat');
+  DeleteFile(Data + 'cli-session'); // the command line's private unlock (DPAPI)
   DelTree(Data + 'goatload.db*', False, True, False); // the database and its -wal/-shm/-journal files
   DelTree(Data + 'torrents', True, True, True);
   DelTree(Data + 'tmp', True, True, True);
