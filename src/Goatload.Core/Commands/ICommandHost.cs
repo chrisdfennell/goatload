@@ -17,6 +17,8 @@ public interface ICommandHost
     Task ApplyEngineSettingsAsync(Settings s);
     /// <summary>A new BitTorrent port only takes in a new engine.</summary>
     Task RestartEngineAsync();
+    /// <summary>For reading pages (grab).</summary>
+    HttpClient Http { get; }
     PrivateConfig? PrivateConfig { get; }
     void SavePrivateConfig(PrivateConfig c);
     Task ResetPrivatePinAsync(string newPin);

@@ -1,0 +1,146 @@
+<Window x:Class="Goatload.App.GrabWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource GoatWindow}"
+        Title="Goatload: grab files from a page" Width="720" SizeToContent="Height" ResizeMode="NoResize"
+        ShowActivated="True" ShowInTaskbar="True" WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <Style x:Key="GrabRow" TargetType="ListViewItem" BasedOn="{StaticResource RowStyle}">
+            <Setter Property="AutomationProperties.Name" Value="{Binding Path}" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <!-- A type chip: on means "only these" (none on = every type). -->
+        <Style x:Key="Chip" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="b" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="9,2" Background="Transparent">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Hay}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Text}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Hay}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <StackPanel>
+        <DockPanel Background="{DynamicResource Panel}">
+            <Path x:Name="Mark" DockPanel.Dock="Left" Fill="{DynamicResource Hay}" Width="22" Height="22" Stretch="Uniform" Margin="18,12,10,12" />
+            <TextBlock x:Name="CountText" DockPanel.Dock="Right" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center" Margin="0,0,18,0" />
+            <TextBlock Text="Grab files from a page" Style="{StaticResource Stamp}" FontSize="19" Foreground="{DynamicResource Text}" VerticalAlignment="Center" />
+        </DockPanel>
+        <Border Height="3" Background="{DynamicResource Barn}" />
+
+        <Grid Margin="20,16,20,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="84" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Text="Page" Style="{StaticResource Stamp}" VerticalAlignment="Center" />
+            <TextBlock x:Name="PageText" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,10" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+
+            <TextBlock Grid.Row="1" Text="Files" Style="{StaticResource Stamp}" VerticalAlignment="Top" Margin="0,5,0,0" />
+            <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2">
+                <DockPanel Margin="0,0,0,8">
+                    <CheckBox x:Name="ExtrasBox" DockPanel.Dock="Right" Content="Show archive.org extras" Margin="14,0,0,0" VerticalAlignment="Center"
+                              Visibility="Collapsed" Click="Filter_Click" ToolTip="The item's own metadata, thumbnails and torrent, made by archive.org" />
+                    <CheckBox x:Name="SubfoldersBox" DockPanel.Dock="Right" Content="Include subfolders" Margin="14,0,0,0" VerticalAlignment="Center"
+                              Click="Subfolders_Click" ToolTip="For a folder listing: its subfolders too, up to 3 deep" />
+                    <Grid>
+                        <TextBox x:Name="FilterBox" TextChanged="FilterBox_TextChanged" ToolTip="Show only names that contain this"
+                                 AutomationProperties.Name="Filter" />
+                        <TextBlock Text="Filter by name" Foreground="{DynamicResource TextDim}" Margin="9,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                   Visibility="{Binding Text.IsEmpty, ElementName=FilterBox, Converter={StaticResource BoolToVis}}" />
+                    </Grid>
+                </DockPanel>
+                <ItemsControl x:Name="Chips" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <ToggleButton Style="{StaticResource Chip}" IsChecked="{Binding On, Mode=TwoWay}" Click="Filter_Click" Content="{Binding Label}"
+                                          ToolTip="Only this type (click several for several)" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid Height="300">
+                    <ListView x:Name="List" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                              Foreground="{DynamicResource Text}" ItemContainerStyle="{StaticResource GrabRow}" SelectionMode="Single"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Files">
+                        <ListView.View>
+                            <GridView ColumnHeaderContainerStyle="{StaticResource HeaderStyle}">
+                                <GridViewColumn Width="40">
+                                    <GridViewColumn.Header>
+                                        <CheckBox x:Name="AllBox" Click="All_Click" AutomationProperties.Name="Tick all shown" ToolTip="Tick all shown, or none" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding Checked, Mode=TwoWay}" Click="Check_Click" Margin="4,0,0,0"
+                                                      AutomationProperties.Name="{Binding Path, StringFormat='Download {0}'}" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Header="Name" Width="380">
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url}" Margin="2,0" /></DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Header="Size" Width="80">
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding SizeText}" Foreground="{DynamicResource TextDim}" /></DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Header="Type" Width="60">
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Type}" Foreground="{DynamicResource TextDim}" /></DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+                    <TextBlock x:Name="StatusText" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                               Margin="30" Foreground="{DynamicResource TextDim}" Text="Reading the page…" />
+                </Grid>
+                <TextBlock x:Name="SelectedText" Foreground="{DynamicResource TextDim}" Margin="0,6,0,12" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <TextBlock Grid.Row="3" Text="Folder" Style="{StaticResource Stamp}" VerticalAlignment="Center" />
+            <TextBox x:Name="FolderBox" Grid.Row="3" Grid.Column="1" TextChanged="FolderBox_TextChanged" />
+            <Button Grid.Row="3" Grid.Column="2" Style="{StaticResource ToolButton}" Content="Browse" Tag="{StaticResource IconFolder}" Margin="6,0,0,0" Click="Browse_Click" />
+        </Grid>
+
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Barn}" Margin="104,0,20,0" Visibility="Collapsed" TextWrapping="Wrap" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12,20,18">
+            <Button Style="{StaticResource PlainButton}" Content="Cancel" IsCancel="True" Click="Cancel_Click" />
+            <Button x:Name="LaterButton" Style="{StaticResource PlainButton}" Content="Later" Margin="8,0,0,0" Click="Later_Click" ToolTip="Add them paused" IsEnabled="False" />
+            <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" Content="Download" Margin="8,0,0,0" IsDefault="True" Click="Start_Click" IsEnabled="False" />
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -28,6 +28,15 @@ public sealed class UiCoverageTests
         ["AddUrlWindow:PrivateBox_Click"] = "add",
         ["AddUrlWindow:Browse_Click"] = WindowOnly, // a folder picker; the command takes --folder
         ["AddUrlWindow:Cancel_Click"] = WindowOnly,
+        ["AddUrlWindow:Grab_Click"] = "grab list",
+        ["GrabWindow:Start_Click"] = "grab",
+        ["GrabWindow:Later_Click"] = "grab", // --later
+        ["GrabWindow:Check_Click"] = "grab", // --files
+        ["GrabWindow:All_Click"] = "grab",
+        ["GrabWindow:Filter_Click"] = "grab", // --only, --extras
+        ["GrabWindow:Subfolders_Click"] = "grab", // --subfolders
+        ["GrabWindow:Browse_Click"] = WindowOnly,
+        ["GrabWindow:Cancel_Click"] = WindowOnly,
         ["CatchWindow:Start_Click"] = "video add", // and add, for a file from the browser
         ["CatchWindow:Later_Click"] = "video add",
         ["CatchWindow:Browse_Click"] = WindowOnly,

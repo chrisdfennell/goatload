@@ -66,6 +66,15 @@ Every caught download opens this box on the screen the browser is on: name (edit
 - A magnet shows "Getting info" while it fetches the file list. Then you get every file with its size, all ticked, and untick what you don't want.
 - It seeds to a ratio of 1.0 and stops. Change the ratio, or stop as soon as it's done, in Settings. The BitTorrent port is fixed, so you can forward it.
 
+**Grab a whole page**
+
+- Paste a page's address in Add URLs instead of a file's, and Goatload offers **Grab files from this page**: every file the page links to, in a list with checkboxes, sizes and types.
+- Everything is ticked except checksums and signatures. Narrow it with the filter box or the type chips (only `.zip`, only `.pdf`), and the total of what's ticked shows under the list.
+- archive.org items (`archive.org/download/<item>` or `/details/<item>`) come from archive.org's own file list, so names, sizes and subfolders are exact. archive.org's own files about the item (metadata, thumbnails, its torrent) are hidden until you tick **Show archive.org extras**.
+- Folder listings ("Index of /...") and ordinary pages work too. **Include subfolders** goes into a listing's folders, three deep at most. Goatload reads the page's HTML and doesn't run its scripts, so links a script adds later aren't seen.
+- The files go into one folder named after the item or page, in your download folder, with the item's subfolders kept. Each is its own download, under the usual limit on how many run at once. Nothing starts until you click **Download**.
+- From a terminal: `goatload grab <page> --only .zip` lists what it would get; add `--yes` to queue it.
+
 **Private, behind a PIN**
 
 - Downloads from sites on your private list, sent with "Download privately", or marked private in the app go to their own hidden folder and never show in the main list.
@@ -96,7 +105,7 @@ Close the window and Goatload keeps working from the tray, with the total speed 
 
 **What it doesn't do**
 
-No scheduler, named queues or site grabber. No Mac or Linux version. If you need those, IDM and friends still exist.
+No scheduler, named queues or whole-site crawler (Grab takes one page, or one folder listing and its subfolders). No Mac or Linux version. If you need those, IDM and friends still exist.
 
 ## Install
 

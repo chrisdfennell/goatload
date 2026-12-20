@@ -1,3 +1,4 @@
+using System.Net.Http;
 using Goatload.Core;
 using Goatload.Core.Commands;
 using Goatload.Core.Downloads;
@@ -18,6 +19,7 @@ public sealed class AppCommandHost(App app) : ICommandHost
     public void SaveSettings(Settings s) => app.SaveSettings(s);
     public Task ApplyEngineSettingsAsync(Settings s) => app.ApplyEngineSettingsAsync(s);
     public Task RestartEngineAsync() => app.RestartEngineAsync();
+    public HttpClient Http { get; } = new();
     public PrivateConfig? PrivateConfig => app.PrivateConfig;
     public void SavePrivateConfig(PrivateConfig c) => app.SavePrivateConfig(c);
     public Task ResetPrivatePinAsync(string newPin) => app.ResetPrivatePinAsync(newPin);
