@@ -25,6 +25,9 @@ public static class Aria2Args
         "--max-tries=10",
         "--retry-wait=5",
         "--connect-timeout=30",
+        // aria2 tries a site's IPv6 address first and has no fallback: on a PC without an IPv6 route every such download
+        // failed with "a socket operation was attempted to an unreachable network". shortcut: IPv4 only, revisit for IPv6-only networks.
+        "--disable-ipv6=true",
         "--timeout=60",
         "--content-disposition-default-utf8=true",
         "--file-allocation=falloc",
