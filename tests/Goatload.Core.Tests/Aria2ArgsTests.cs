@@ -33,6 +33,7 @@ public sealed class Aria2ArgsTests
     [InlineData("--no-conf=true")]
     [InlineData("--show-console-readout=false")]
     [InlineData("--enable-color=false")]
+    [InlineData("--disable-ipv6=true")]
     public void Build_ContainsPinnedArgs(string arg) => Assert.Contains(arg, Args);
 
     [Fact]
