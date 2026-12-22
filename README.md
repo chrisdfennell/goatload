@@ -123,15 +123,15 @@ Updating is the same: run the newer installer. It quits Goatload first and keeps
 
 **The browser extensions**
 
-The extensions are in the stores' review queues, so for now it's "coming soon":
+Chrome's is in its store; Edge's and Firefox's are still in review:
 
 | Browser | Store | Status |
 |---|---|---|
 | Microsoft Edge | Edge Add-ons | In review |
 | Firefox | Firefox Add-ons | Awaiting review |
-| Google Chrome | Chrome Web Store | Submitted |
+| Google Chrome | [Chrome Web Store](https://chromewebstore.google.com/detail/goatload/dmgmkklggnbfeldbmjiaanibpmolnidm) | Published |
 
-Links go here and on [goatload.win](https://goatload.win) once they're approved. Until then, in Edge or Chrome: open `edge://extensions` or `chrome://extensions`, turn on Developer mode, choose **Load unpacked**, and pick `%LOCALAPPDATA%\Programs\Goatload\extension`. That copy has the same extension ID the installer registered, so it talks to the app right away. (Edge reminds you about unpacked extensions at every start, which is one reason for the store listing.)
+The other links go here and on [goatload.win](https://goatload.win) once they're approved. Until then, in Edge: open `edge://extensions`, turn on Developer mode, choose **Load unpacked**, and pick `%LOCALAPPDATA%\Programs\Goatload\extension`. That copy has the same extension ID the installer registered, so it talks to the app right away. (Edge reminds you about unpacked extensions at every start, which is one reason for the store listing.)
 
 ## Privacy
 
