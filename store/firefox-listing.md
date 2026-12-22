@@ -42,4 +42,4 @@ Browsing activity, website activity and website content, as required. Mozilla co
 
 ## After signing
 
-Download the signed `.xpi` from the email's link and save it as `installer\firefox\goatload.xpi`. The next installer build ships it.
+Goatload is listed on AMO, and Mozilla updates it there. The installer doesn't ship the `.xpi`: its last page offers the listing (**Get Goatload for Firefox**).

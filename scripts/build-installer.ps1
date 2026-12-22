@@ -26,7 +26,9 @@ $iscc = @(
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $iscc) { throw 'ISCC.exe not found: install Inno Setup 6 (winget install JRSoftware.InnoSetup)' }
 
-& $iscc (Join-Path $root 'installer\Goatload.iss') "/DVersion=$version"
+# The "Get Goatload for <browser>" checkboxes: one define per store page whose ID is set (store-pages.ps1).
+$storePages = @(& (Join-Path $PSScriptRoot 'store-pages.ps1'))
+& $iscc (Join-Path $root 'installer\Goatload.iss') "/DVersion=$version" @storePages
 if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
 
 $setup = Join-Path $root "artifacts\Goatload-Setup-$version.exe"

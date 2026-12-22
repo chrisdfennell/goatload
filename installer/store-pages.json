@@ -1,0 +1,5 @@
+{
+  "Firefox": { "url": "https://addons.mozilla.org/en-US/firefox/addon/goatload/" },
+  "Chrome": { "id": "chromeStore", "url": "https://chromewebstore.google.com/detail/goatload/{id}" },
+  "Edge": { "id": "edgeStore", "url": "https://microsoftedge.microsoft.com/addons/detail/goatload/{id}" }
+}

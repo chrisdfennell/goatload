@@ -109,7 +109,7 @@ No scheduler, named queues or whole-site crawler (Grab takes one page, or one fo
 
 ## Install
 
-**Windows 11, 64-bit.** The installer is per-user, so no admin rights are needed. It puts Goatload in `%LOCALAPPDATA%\Programs\Goatload` with aria2, yt-dlp and ffmpeg inside, registers the browser extensions' native messaging host for Edge, Chrome and Firefox, and offers to handle magnet links and `.torrent` files and to start with Windows.
+**Windows 11, 64-bit.** The installer is per-user, so no admin rights are needed. It puts Goatload in `%LOCALAPPDATA%\Programs\Goatload` with aria2, yt-dlp and ffmpeg inside, registers the browser extensions' native messaging host for Edge, Chrome and Firefox, and offers to handle magnet links and `.torrent` files and to start with Windows. Its last page offers the extension's store page for each browser you have (Firefox and Chrome now, Edge once it's approved) and opens it in that browser.
 
 It needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64). The installer checks for it and tells you if it's missing; it doesn't download it for you.
 
@@ -123,15 +123,15 @@ Updating is the same: run the newer installer. It quits Goatload first and keeps
 
 **The browser extensions**
 
-Chrome's is in its store; Edge's and Firefox's are still in review:
+Chrome's and Firefox's are in their stores; Edge's is still in review:
 
 | Browser | Store | Status |
 |---|---|---|
 | Microsoft Edge | Edge Add-ons | In review |
-| Firefox | Firefox Add-ons | Awaiting review |
+| Firefox | [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/goatload/) | Published |
 | Google Chrome | [Chrome Web Store](https://chromewebstore.google.com/detail/goatload/dmgmkklggnbfeldbmjiaanibpmolnidm) | Published |
 
-The other links go here and on [goatload.win](https://goatload.win) once they're approved. Until then, in Edge: open `edge://extensions`, turn on Developer mode, choose **Load unpacked**, and pick `%LOCALAPPDATA%\Programs\Goatload\extension`. That copy has the same extension ID the installer registered, so it talks to the app right away. (Edge reminds you about unpacked extensions at every start, which is one reason for the store listing.)
+Edge's link goes here and on [goatload.win](https://goatload.win) once it's approved. Until then, in Edge: open `edge://extensions`, turn on Developer mode, choose **Load unpacked**, and pick `%LOCALAPPDATA%\Programs\Goatload\extension`. That copy has the same extension ID the installer registered, so it talks to the app right away. (Edge reminds you about unpacked extensions at every start, which is one reason for the store listing.)
 
 ## Privacy
 

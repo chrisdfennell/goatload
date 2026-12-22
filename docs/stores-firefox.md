@@ -1,11 +1,11 @@
 # Goatload in Firefox
 
-Firefox only runs add-ons that Mozilla has signed. Mozilla signs add-ons for free, including ones that are
-never listed on addons.mozilla.org (AMO). Goatload goes up as **"On your own"**: Mozilla signs it, nobody can
-find it on AMO, and the signed file is yours to ship in the installer.
+Firefox only runs add-ons that Mozilla has signed. Goatload is listed on addons.mozilla.org (AMO), so Mozilla
+signs it, Firefox installs it from its page, and Firefox keeps it up to date by itself:
+<https://addons.mozilla.org/en-US/firefox/addon/goatload/>. The installer offers that page on its last screen
+(see "The installer" below); it no longer ships an `.xpi` file.
 
-You do this once per version. It takes about 15 minutes, plus waiting for Mozilla's signing email (usually
-a few minutes).
+The account (step 2) is made once; each new version repeats steps 1 and 3.
 
 ## 1. Build the package
 
@@ -25,10 +25,11 @@ higher version there (and in `extension\manifest.json`, which the script checks 
    **Firefox Add-on Distribution Agreement**. If it asks you to turn on two-step authentication, set it up
    with your authenticator app.
 
-## 3. Upload it as "On your own"
+## 3. Upload it
 
-1. In the Developer Hub click **Submit a New Add-on** (or **Submit Your First Add-on**).
-2. Pick **On your own**. Don't pick "On this site": that would put Goatload on AMO, in public.
+1. In the Developer Hub open **My Add-ons** → Goatload → **Upload New Version** (for the very first upload it
+   was **Submit a New Add-on**, with **On this site** picked so Goatload is listed on AMO).
+2. Keep it **On this site**. "On your own" would make a signed file that isn't on AMO and doesn't update itself.
 3. **Select a file**: `artifacts\goatload-firefox-<version>.zip`. The validator runs and should show
    **0 errors** and **1 warning**: "`downloads.setUiOptions` is not supported". That's expected. Goatload
    calls it only where it exists (Edge and Chrome), and Firefox skips it. Continue.
@@ -47,7 +48,7 @@ higher version there (and in `extension\manifest.json`, which the script checks 
 
 ## 4. What reviewers may ask
 
-Unlisted add-ons are usually signed automatically within minutes. Mozilla can still review one by hand
+Listed add-ons go through AMO's review before the new version goes live; Mozilla can also review one by hand
 later and email you. The likely questions:
 
 - **Why `<all_urls>` and cookies?** Use the note above. Goatload has to download with the cookies the site
@@ -63,33 +64,22 @@ later and email you. The likely questions:
 
 If they ask for a change, fix it, raise the version, and upload again from step 1.
 
-## 5. Download the signed file
+## 5. The installer
 
-1. When the "signed" email arrives, follow its link (or **My Add-ons** → Goatload).
-2. Under the latest version click **View All**, then open the version you just uploaded.
-3. Right-click the `.xpi` file link and choose **Save Link As...**.
+`installer\store-pages.json` holds the AMO address. When Firefox is installed (Setup looks it up under the
+`App Paths\firefox.exe` registry key), the installer's last page shows a **Get Goatload for Firefox** checkbox.
+Ticked, it opens the AMO page in Firefox, not in the default browser; there you click **Add to Firefox**, and
+Firefox asks **Add Goatload?** and lists the permissions and data. Click **Add**. The box is ticked on a first
+install and unticked on an upgrade, and a silent install never opens it. Setup still registers the native host
+for Firefox (from `ids.json`) every time.
 
-## 6. Put it in the installer
+Firefox stopped installing add-ons silently from the registry in version 74, so that click in Firefox is the
+only manual step.
 
-Save it as `installer\firefox\goatload.xpi` in the repo (make the `firefox` folder if it isn't there) and
-commit it, so every installer build ships it. Then build the installer as usual:
-
-```powershell
-pwsh scripts/build-installer.ps1
-```
-
-When `installer\firefox\goatload.xpi` exists, the installer:
-
-- copies it to `<install folder>\firefox\goatload.xpi`;
-- registers the native host for Firefox (it always does, from `ids.json`);
-- shows an **Add Goatload to Firefox** checkbox on its last page (only when Firefox is installed). Ticked,
-  it opens the file in Firefox, which asks **Add Goatload?** and lists the permissions and data. Click **Add**.
-
-Firefox stopped installing add-ons silently from the registry in version 74, so that one click in Firefox
-is the only manual step.
+If the AMO address ever changes (a new slug), change it in `installer\store-pages.json` (the installer's only copy)
+and in the README's store table, and build the installer again.
 
 ## Updates
 
-The add-on has no update URL, so Firefox doesn't update it by itself. For a new version: raise the version,
-repeat steps 1, 3, 5 and 6, and run the new installer with the checkbox ticked. Firefox replaces the old
-version (same add-on ID, `goatload@goatload.app`).
+AMO updates the add-on in every Firefox that has it. For a new version: raise the version, repeat steps 1 and
+3, and wait for the review. The add-on ID (`goatload@goatload.app`) never changes.
