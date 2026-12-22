@@ -2,11 +2,8 @@
 #ifndef Version
   #error Pass /DVersion=<x.y.z> (scripts/build-installer.ps1 does)
 #endif
-; The AMO-signed Firefox add-on (docs/stores-firefox.md). Shipped and offered only when the file is there.
-#define FirefoxXpi "firefox\goatload.xpi"
-#if FileExists(AddBackslash(SourcePath) + FirefoxXpi)
-  #define HasFirefoxXpi
-#endif
+; It also passes /DFirefoxStore=, /DChromeStore= and /DEdgeStore= with each store page whose ID is set
+; (scripts/store-pages.ps1, from installer\store-pages.json and extension\ids.json); a page not passed isn't offered.
 
 [Setup]
 AppId={{8C40E117-5240-4868-BACC-18196BB0E776}
@@ -36,15 +33,14 @@ Name: "handlers"; Description: "Open magnet links and .torrent files with Goatlo
 [InstallDelete]
 ; The unpacked extension is replaced whole, as install-local.ps1 does, so no stale file survives an upgrade.
 Type: filesandordirs; Name: "{app}\extension"
+; Older versions could ship the Firefox add-on file here; the add-on now comes from its store page.
+Type: filesandordirs; Name: "{app}\firefox"
 
 [Files]
 Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Same layout as install-local.ps1: ToolPaths searches {app}\tools, and YtDlpUpdate.IsOurs treats it as ours.
 Source: "..\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\extension\*"; DestDir: "{app}\extension"; Excludes: "\test,\scripts,\package.json"; Flags: ignoreversion recursesubdirs createallsubdirs
-#ifdef HasFirefoxXpi
-Source: "{#FirefoxXpi}"; DestDir: "{app}\firefox"; Flags: ignoreversion
-#endif
 
 [Registry]
 ; goatload (cli\goatload.exe) from any terminal; uninstall takes it off again (RemoveFromPath).
@@ -56,9 +52,16 @@ Name: "{userprograms}\Goatload"; Filename: "{app}\Goatload.exe"; WorkingDir: "{a
 [Run]
 ; --setup runs in [Code] (CurStepChanged) so a failed registration is reported, not swallowed.
 Filename: "{app}\Goatload.exe"; Parameters: "--tray"; Description: "Start Goatload"; Flags: nowait postinstall
-#ifdef HasFirefoxXpi
-; Firefox no longer installs add-ons named in the registry (since 74), so it opens the file and asks Chris.
-Filename: "{code:FirefoxExe}"; Parameters: """{app}\firefox\goatload.xpi"""; Description: "Add Goatload to Firefox"; Flags: nowait postinstall skipifsilent; Check: HasFirefox
+; The store pages, each in its own browser and only when that browser is installed. Ticked on a first install,
+; unticked on an upgrade (CurPageChanged). Firefox installs add-ons only from AMO or a file now, never from the registry.
+#ifdef FirefoxStore
+Filename: "{code:BrowserExe|firefox.exe}"; Parameters: """{#FirefoxStore}"""; Description: "Get Goatload for Firefox"; Flags: nowait postinstall skipifsilent; Check: HasBrowser('firefox.exe')
+#endif
+#ifdef ChromeStore
+Filename: "{code:BrowserExe|chrome.exe}"; Parameters: """{#ChromeStore}"""; Description: "Get Goatload for Chrome"; Flags: nowait postinstall skipifsilent; Check: HasBrowser('chrome.exe')
+#endif
+#ifdef EdgeStore
+Filename: "{code:BrowserExe|msedge.exe}"; Parameters: """{#EdgeStore}"""; Description: "Get Goatload for Edge"; Flags: nowait postinstall skipifsilent; Check: HasBrowser('msedge.exe')
 #endif
 
 [UninstallRun]
@@ -94,19 +97,36 @@ begin
       mbCriticalError, MB_OK, IDOK);
 end;
 
-// Firefox's exe from App Paths (per-user install first), or '' when Firefox isn't installed.
-function FirefoxExe(Param: String): String;
+var
+  // True when this run replaces an installed Goatload (set in PrepareToInstall, before the files are copied).
+  Upgrade: Boolean;
+
+// A browser's exe (firefox.exe, chrome.exe, msedge.exe) from App Paths, per-user install first, or '' when it isn't installed.
+function BrowserExe(Exe: String): String;
 begin
-  if not RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\firefox.exe', '', Result) then
-    if not RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\firefox.exe', '', Result) then
+  if not RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\' + Exe, '', Result) then
+    if not RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\' + Exe, '', Result) then
       Result := '';
+  Result := RemoveQuotes(Result);
   if (Result <> '') and not FileExists(Result) then
     Result := '';
 end;
 
-function HasFirefox(): Boolean;
+function HasBrowser(Exe: String): Boolean;
 begin
-  Result := FirefoxExe('') <> '';
+  Result := BrowserExe(Exe) <> '';
+end;
+
+// An upgrade already has the extensions it wants: its "Get Goatload for <browser>" boxes start unticked.
+procedure CurPageChanged(CurPageID: Integer);
+var
+  I: Integer;
+begin
+  if (CurPageID <> wpFinished) or not Upgrade then
+    Exit;
+  for I := 0 to WizardForm.RunList.Items.Count - 1 do
+    if Pos('Get Goatload for ', WizardForm.RunList.ItemCaption[I]) = 1 then
+      WizardForm.RunList.Checked[I] := False;
 end;
 
 // True when Dir isn't on the user's PATH yet.
@@ -189,6 +209,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  Upgrade := FileExists(ExpandConstant('{app}\Goatload.exe'));
   if not QuitGoatload() then
     Result := 'Goatload is still running. Quit it from its tray icon, close anything using the goatload command (an AI assistant''s MCP server too), then run Setup again.';
 end;

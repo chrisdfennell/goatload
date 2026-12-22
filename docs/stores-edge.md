@@ -53,18 +53,22 @@ Certification takes up to 7 business days. When it passes, the status changes to
 1. On the extension's **Extension overview** page in Partner Center, copy the **CRX ID**: 32 letters, a to p. It exists once the package is uploaded and never changes. The overview also shows the listing URL, which is the Hidden link.
 2. Set it in `extension/ids.json`:
    ```json
-   { "unpacked": "ffghlcncmnfmonecoogkmehoinckmofk", "edgeStore": "<CRX ID>", "chromeStore": null, "firefox": "goatload@goatload.app" }
+   { "unpacked": "ffghlcncmnfmonecoogkmehoinckmofk", "edgeStore": "<CRX ID>", "chromeStore": "dmgmkklggnbfeldbmjiaanibpmolnidm", "firefox": "goatload@goatload.app" }
    ```
    Keep `unpacked`: Chrome and dev builds still use it. A test checks that the value is a valid Chromium ID.
-3. Build and run the installer (`pwsh scripts/build-installer.ps1`, then run `Goatload-Setup-<version>.exe`). Its `--setup` does two things:
+3. Build and run the installer (`pwsh scripts/build-installer.ps1`, then run `Goatload-Setup-<version>.exe`). It does three things:
    - It allows the store ID in the native host manifest, so the store copy can reach Goatload.
    - It writes `HKCU\Software\Microsoft\Edge\Extensions\<CRX ID>` with `update_url` = `https://edge.microsoft.com/extensionwebstorebase/v1/crx`. Edge then offers the store extension and asks you to turn it on, by its next start at the latest.
+
+   - It shows **Get Goatload for Edge** on its last page (when Edge is installed). Ticked, it opens the listing in Edge, where you choose **Get**.
+
+   That ID is the one step: `scripts/store-pages.ps1` (run by `build-installer.ps1`) leaves the Edge checkbox out while `edgeStore` is `null` and adds it once it's set, with the address `https://microsoftedge.microsoft.com/addons/detail/goatload/<CRX ID>` from `installer/store-pages.json`. If the listing URL Partner Center shows has a different form, change it there; nothing else needs touching.
 
    Uninstalling Goatload removes that registry entry. If Edge installed the extension from that entry, Edge removes it too. A copy you got from the listing link stays until you remove it yourself.
 
 ## 5. Swap the unpacked copy for the store one
 
-1. Turn on the store copy, either from Edge's "new extension added" prompt or by opening the Hidden listing link and choosing Get.
+1. Turn on the store copy, from Edge's "new extension added" prompt, the installer's **Get Goatload for Edge** box, or the Hidden listing link (choose Get).
 2. In `edge://extensions`, **Remove** the unpacked Goatload (the one loaded from `%LOCALAPPDATA%\Programs\Goatload\extension`, ID `ffgh…mofk`). While both are on, both catch every download: two catch boxes, two context menu entries, two badges.
 3. Turn **Developer mode** off if nothing else needs it. That's what stops the start-up warning.
 4. Check that a download over 1 MB opens the catch box once, and that the badge counts a video.

@@ -244,8 +244,15 @@ Sketch:
   manifest allows both the unpacked ID and the store ID. The store listing describes a download
   manager with stream detection and names no sites (store policy risk; if review rejects it,
   fallback is the unpacked build and living with the warning, Chris's call then).
-- Chrome: unpacked with the pinned ID (Chrome doesn't nag). Firefox: later; it needs an unlisted
-  signed add-on on addons.mozilla.org, done when Chris asks.
+- Chrome: unpacked with the pinned ID (Chrome doesn't nag) until the Chrome Web Store listing; then the store copy.
+  Firefox: the add-on listed on addons.mozilla.org (AMO), which Firefox updates by itself; the installer no longer
+  ships an `.xpi`.
+- **Store pages on the installer's last page.** One checkbox per store, "Get Goatload for Firefox / Chrome / Edge",
+  each shown only when that browser is installed (its exe from the App Paths registry key, per-user first), and each
+  opening the store page in that browser, not the default one. Ticked on a first install, unticked on an upgrade (the
+  extension is there already); never run on a silent install. The page addresses live in one table,
+  `installer/store-pages.json`; one whose store ID (`extension/ids.json`) isn't set yet, Edge's until it passes
+  review, isn't offered. Filling in the ID is the only step to turn it on: `build-installer.ps1` reads both files.
 - First milestone that lets Chris drop IDM: app + Edge extension (unpacked is fine to start).
 - Updates: manual in v1 (run the new installer; it keeps data and unfinished downloads).
 

@@ -64,7 +64,9 @@ more). If it's approved with "publish manually" picked, publish within 30 days o
    Setup then
    - lets the store ID use the native host (next to the unpacked ID), and
    - writes `HKCU\Software\Google\Chrome\Extensions\<id>` with the store's update address.
-4. Start Chrome. It says a new extension was added; turn it on.
+   - shows **Get Goatload for Chrome** on its last page (when Chrome is installed): ticked, it opens the store page
+     in Chrome. The address is in `installer/store-pages.json`, built from this ID.
+4. Start Chrome. It says a new extension was added; turn it on (or choose **Add to Chrome** on the store page).
 5. Remove the unpacked Goatload from `chrome://extensions`. Two copies would both catch every download.
 
 ## Updates
