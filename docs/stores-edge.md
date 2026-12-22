@@ -59,7 +59,6 @@ Certification takes up to 7 business days. When it passes, the status changes to
 3. Build and run the installer (`pwsh scripts/build-installer.ps1`, then run `Goatload-Setup-<version>.exe`). It does three things:
    - It allows the store ID in the native host manifest, so the store copy can reach Goatload.
    - It writes `HKCU\Software\Microsoft\Edge\Extensions\<CRX ID>` with `update_url` = `https://edge.microsoft.com/extensionwebstorebase/v1/crx`. Edge then offers the store extension and asks you to turn it on, by its next start at the latest.
-
    - It shows **Get Goatload for Edge** on its last page (when Edge is installed). Ticked, it opens the listing in Edge, where you choose **Get**.
 
    That ID is the one step: `scripts/store-pages.ps1` (run by `build-installer.ps1`) leaves the Edge checkbox out while `edgeStore` is `null` and adds it once it's set, with the address `https://microsoftedge.microsoft.com/addons/detail/goatload/<CRX ID>` from `installer/store-pages.json`. If the listing URL Partner Center shows has a different form, change it there; nothing else needs touching.
