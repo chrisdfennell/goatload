@@ -42,4 +42,4 @@ Browsing activity, website activity and website content, as required. Mozilla co
 
 ## After signing
 
-Goatload is listed on AMO (https://addons.mozilla.org/en-US/firefox/addon/goatload/), and Mozilla updates it there. The installer doesn't ship the `.xpi`: its last page offers the listing (**Get Goatload for Firefox**).
+Goatload is listed on AMO, and Mozilla updates it there. The installer doesn't ship the `.xpi`: its last page offers the listing (**Get Goatload for Firefox**).
