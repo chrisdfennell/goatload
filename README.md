@@ -4,6 +4,8 @@
 
 <h1 align="center">Goatload</h1>
 
+<p align="center"><a href="https://github.com/chrisdfennell/goatload/releases"><img src="https://chrisdfennell.github.io/img/badges/repo/goatload.svg" alt="Downloads, newest release, stars and license"></a></p>
+
 <p align="center">
   A free download manager for Windows that takes over your browser's downloads and pulls each file over many connections at once.
 </p>
