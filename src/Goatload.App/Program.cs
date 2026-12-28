@@ -16,7 +16,7 @@ public static class Program
     public static int Main(string[] args)
     {
         if (NativeHostRegistration.IsBrowserLaunch(args))
-            return RunNativeHost();
+            return RunNativeHost(args);
         if (args.Length > 0 && args[0] is "--register-native-host" or "--unregister-native-host")
             return RegisterNativeHost(args);
         if (args.Length > 0 && args[0] is "--register-handlers" or "--unregister-handlers")
@@ -33,7 +33,7 @@ public static class Program
     }
 
     /// <summary>Bridges the browser to the running app. No WPF is loaded in this mode.</summary>
-    private static int RunNativeHost()
+    private static int RunNativeHost(string[] args)
     {
         var pipe = PipeNames.ForCurrentUser();
         var clock = Stopwatch.StartNew();
@@ -63,7 +63,7 @@ public static class Program
         {
             using var stdin = Console.OpenStandardInput();
             using var stdout = Console.OpenStandardOutput();
-            NativeHost.RunAsync(stdin, stdout, Forward).GetAwaiter().GetResult();
+            NativeHost.RunAsync(stdin, stdout, Forward, args.FirstOrDefault(a => a.Contains("extension://")) ?? args.LastOrDefault()).GetAwaiter().GetResult();
             return 0;
         }
         catch (Exception)

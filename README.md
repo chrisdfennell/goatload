@@ -131,7 +131,7 @@ All three are in their stores:
 | Firefox | [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/goatload/) | Published |
 | Google Chrome | [Chrome Web Store](https://chromewebstore.google.com/detail/goatload/dmgmkklggnbfeldbmjiaanibpmolnidm) | Published |
 
-Coming from the unpacked copy in Edge? Turn the store one on, then remove the unpacked one in `edge://extensions`: with both on, every download is caught twice.
+Coming from the unpacked copy in Edge? Turn the store one on, then remove the unpacked one in `edge://extensions`. The same goes for a copy from the Chrome Web Store: one is enough. Goatload adds a download once even when two copies catch it.
 
 ## Privacy
 

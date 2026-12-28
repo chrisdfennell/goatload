@@ -46,6 +46,14 @@ public sealed class NativeHostTests
     }
 
     [Fact]
+    public async Task NativeHost_SaysWhichCopyOfTheExtensionItIs_WhateverTheMessageClaims()
+    {
+        var stdout = new MemoryStream();
+        await NativeHost.RunAsync(await Frames("{\"type\":\"catch\",\"from\":\"x\"}"), stdout, m => Task.FromResult<byte[]?>(m), "chrome-extension://abc/");
+        Assert.Equal(["{\"type\":\"catch\",\"from\":\"chrome-extension://abc/\"}"], await ReadAll(stdout));
+    }
+
+    [Fact]
     public async Task NativeHost_AppUnreachable_RepliesError()
     {
         var stdout = new MemoryStream();
