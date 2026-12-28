@@ -9,6 +9,9 @@
 AppId={{8C40E117-5240-4868-BACC-18196BB0E776}
 AppName=Goatload
 AppVersion={#Version}
+AppPublisher=Christopher Fennell
+AppPublisherURL=https://goatload.win
+AppSupportURL=https://github.com/chrisdfennell/goatload/issues
 VersionInfoVersion={#Version}
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -19,6 +22,8 @@ DisableProgramGroupPage=yes
 WizardStyle=modern
 SetupIconFile=..\src\Goatload.App\goatload.ico
 UninstallDisplayIcon={app}\Goatload.exe
+; Without the version in the name: winget finds the installed app by name and publisher.
+UninstallDisplayName=Goatload
 Compression=lzma2/ultra64
 SolidCompression=yes
 OutputDir=..\artifacts
