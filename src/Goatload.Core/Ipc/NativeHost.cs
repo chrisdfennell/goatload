@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Goatload.Core.Ipc;
 
@@ -9,10 +10,18 @@ public static class NativeHost
     /// <summary>What the extension sends; "args" and "quit" are for a second Goatload.exe only, never the browser's.</summary>
     private static readonly string[] BrowserTypes = ["catch", "video", "hello"];
 
-    public static async Task RunAsync(Stream stdin, Stream stdout, Func<byte[], Task<byte[]?>> forward)
+    /// <param name="from">Which copy of the extension this is, as the browser says it: the app tells two of them apart (TwinCatch).</param>
+    public static async Task RunAsync(Stream stdin, Stream stdout, Func<byte[], Task<byte[]?>> forward, string? from = null)
     {
         while (await Framing.ReadAsync(stdin, CancellationToken.None) is { } msg)
-            await Framing.WriteAsync(stdout, FromBrowser(msg) ? await forward(msg) ?? Unreachable : Messages.Error("not-allowed"), CancellationToken.None);
+            await Framing.WriteAsync(stdout, FromBrowser(msg) ? await forward(Signed(msg, from)) ?? Unreachable : Messages.Error("not-allowed"), CancellationToken.None);
+    }
+
+    private static byte[] Signed(byte[] msg, string? from)
+    {
+        if (string.IsNullOrEmpty(from) || JsonNode.Parse(msg) is not JsonObject o) return msg;
+        o["from"] = from;
+        return JsonSerializer.SerializeToUtf8Bytes(o);
     }
 
     private static bool FromBrowser(byte[] msg)

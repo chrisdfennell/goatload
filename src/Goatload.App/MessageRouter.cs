@@ -11,6 +11,8 @@ namespace Goatload.App;
 /// <summary>Answers everything that arrives on the pipe (from the native host or a second Goatload.exe).</summary>
 public sealed class MessageRouter(App app)
 {
+    private readonly TwinCatch _twins = new(TimeProvider.System);
+
     public async Task<byte[]> HandleAsync(byte[] message)
     {
         JsonElement e;
@@ -26,7 +28,7 @@ public sealed class MessageRouter(App app)
             case "hello":
                 return Messages.Reply(true, false, app.Settings);
             case "catch":
-                return await CatchAsync(e);
+                return await _twins.AnswerAsync(e, () => CatchAsync(e));
             case "video":
                 return await VideoAsync(e);
             case "args":
