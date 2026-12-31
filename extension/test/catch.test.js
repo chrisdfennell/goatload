@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCatcher, buildCatchMessage, createMenuClick, MENUS } from "../lib/catch.js";
+import { createCatcher, createNameHolder, buildCatchMessage, createMenuClick, MENUS } from "../lib/catch.js";
 import { createBypass } from "../lib/bypass.js";
 
 const big = (o = {}) => ({
@@ -241,4 +241,111 @@ test("a known size or no refresh (Chromium) never looks the size up again", asyn
   await c.onCreated(big({ totalBytes: -1, fileSize: -1 }));
   assert.deepEqual(names(c.calls), ["pause", "cancel", "erase"]);
   assert.equal(c.sent[0].fileSize, null);
+});
+
+// --- Chromium: the browser's own "What do you want to do with ...?" (its setting "ask before downloading") ---
+
+function holdSetup(reply, o = {}) {
+  const s = setup(reply, { holdsName: true, ...o });
+  s.deps.downloads.isRunning = o.isRunning ?? (async () => true);
+  const { onCreated, onDeterminingFilename: onName } = createNameHolder(createCatcher(s.deps));
+  const named = (item) => { // what the browser does: it asks its question once the name is let go
+    const before = s.calls.length;
+    const holding = onName(item, (...a) => s.calls.push(["name", ...a]));
+    if (!holding) s.calls.splice(before, 0, ["name"]);
+    return holding;
+  };
+  return { ...s, onCreated, named };
+}
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+test("browser asks for each download: the name is held until Goatload took the file, so no question appears", async () => {
+  let answer;
+  const s = holdSetup(() => new Promise((r) => { answer = r; }), { timeoutMs: 2000 });
+  const done = s.onCreated(big());
+  assert.equal(s.named(big()), true);
+  await tick(5);
+  assert.deepEqual(names(s.calls), ["pause"]);
+  answer({ ok: true, accepted: true });
+  await done; await tick();
+  assert.deepEqual(names(s.calls), ["pause", "cancel", "erase", "name"]);
+});
+
+test("browser asks for each download: one Goatload doesn't take is named by the browser, with its pop-up back on first", async () => {
+  for (const reply of [{ ok: true, accepted: false }, { ok: false, error: "app-unreachable" }, () => Promise.reject(new Error("host not found")), () => new Promise(() => {})]) {
+    const s = holdSetup(reply);
+    const done = s.onCreated(big());
+    s.named(big());
+    await done; await tick();
+    assert.deepEqual(s.calls.filter((c) => c[0] !== "ui").map((c) => c.length), [2, 2, 1]); // no name of our own suggested
+    assert.deepEqual(names(s.calls), ["pause", "resume", "name"]);
+    assert.deepEqual(ui(s.calls), [true]);
+    assert.ok(s.calls.findIndex((c) => c[0] === "ui") < s.calls.findIndex((c) => c[0] === "name"));
+  }
+});
+
+test("browser asks for each download: one the rules leave alone still gets its question", async () => {
+  for (const item of [big({ totalBytes: 1000, fileSize: 1000 }), big({ url: "blob:https://x.test/1", finalUrl: "" }), big({ url: "data:,x", finalUrl: "" })]) {
+    const s = holdSetup({ ok: true, accepted: true });
+    const done = s.onCreated(item);
+    s.named(item);
+    await done; await tick();
+    assert.deepEqual(names(s.calls), ["name"]);
+    assert.deepEqual(ui(s.calls), [true]);
+    assert.equal(s.sent.length, 0);
+  }
+});
+
+test("a name is only held for a download being decided: a resumed or finished decision lets it go at once", async () => {
+  const s = holdSetup({ ok: true, accepted: false });
+  assert.equal(s.named(big({ id: 99 })), false);
+  await s.onCreated(big());
+  assert.equal(s.named(big()), false);
+  assert.equal(s.sent.length, 1);
+});
+
+test("several at once: each name waits for its own answer", async () => {
+  const answers = {};
+  const s = holdSetup((msg) => new Promise((r) => { answers[msg.url] = r; }), { timeoutMs: 2000 });
+  const all = [1, 2, 3].map((id) => big({ id, url: `https://x.test/${id}.zip` }));
+  const done = all.map((i) => s.onCreated(i));
+  all.forEach((i) => s.named(i));
+  await tick(5);
+  answers["https://x.test/2.zip"]({ ok: true, accepted: true });
+  await done[1]; await tick();
+  assert.equal(names(s.calls).filter((n) => n === "name").length, 1);
+  assert.deepEqual(s.calls.filter((c) => c[0] === "cancel"), [["cancel", 2]]);
+  answers["https://x.test/1.zip"]({ ok: true, accepted: false });
+  answers["https://x.test/3.zip"]({ ok: true, accepted: true });
+  await Promise.all(done); await tick();
+  assert.equal(names(s.calls).filter((n) => n === "name").length, 3);
+});
+
+test("Goatload says yes after the wait: the browser's copy and its question go away", async () => {
+  const s = holdSetup(() => tick(60).then(() => ({ ok: true, accepted: true, rules: { minBytes: 9, excludedExts: [] } })));
+  await s.onCreated(big());
+  assert.deepEqual(names(s.calls), ["pause", "resume"]);
+  await tick(100);
+  assert.deepEqual(names(s.calls), ["pause", "resume", "cancel", "erase"]);
+  assert.equal(s.rules().minBytes, 9);
+});
+
+test("a late no, or a late yes for a file the browser already finished, changes nothing", async () => {
+  const no = holdSetup(() => tick(60).then(() => ({ ok: true, accepted: false })));
+  const finished = holdSetup(() => tick(60).then(() => ({ ok: true, accepted: true })), { isRunning: async () => false });
+  for (const s of [no, finished]) {
+    await s.onCreated(big());
+    await tick(100);
+    assert.deepEqual(names(s.calls), ["pause", "resume"]);
+  }
+});
+
+test("Firefox: no name to hold, so a late yes and the pop-up stay as they were", async () => {
+  const s = setup(() => tick(60).then(() => ({ ok: true, accepted: true })));
+  await s.onCreated(big());
+  await tick(100);
+  assert.deepEqual(names(s.calls), ["pause", "resume"]);
+  const small = setup({ ok: true, accepted: true });
+  await small.onCreated(big({ totalBytes: 1000, fileSize: 1000 }));
+  assert.deepEqual(small.calls, []);
 });

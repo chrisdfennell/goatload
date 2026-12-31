@@ -1,4 +1,4 @@
-import { createCatcher, createMenuClick, MENUS } from "./lib/catch.js";
+import { createCatcher, createNameHolder, createMenuClick, MENUS } from "./lib/catch.js";
 import { createBypass } from "./lib/bypass.js";
 import { resumeOrRestart } from "./lib/resume.js";
 import { DEFAULT_RULES } from "./lib/rules.js";
@@ -34,13 +34,21 @@ const deps = {
     ...(chrome.runtime.getBrowserInfo && { refresh: async (id) => (await chrome.downloads.search({ id }))[0] }),
     cancel: (id) => chrome.downloads.cancel(id),
     erase: (query) => chrome.downloads.erase(query),
+    isRunning: async (id) => (await chrome.downloads.search({ id }))[0]?.state === "in_progress",
     setUi: (enabled) => chrome.downloads.setUiOptions?.({ enabled }),
   },
   sendNative, getCookies, getWindow, getRules, setRules, bypass,
   userAgent: navigator.userAgent,
 };
 
-chrome.downloads.onCreated.addListener(createCatcher(deps));
+if (chrome.downloads.onDeterminingFilename) {
+  // The browser waits 15 s for a name before it goes on without one: answer well before that.
+  const holder = createNameHolder(createCatcher({ ...deps, holdsName: true, timeoutMs: 10_000 }));
+  chrome.downloads.onCreated.addListener(holder.onCreated);
+  chrome.downloads.onDeterminingFilename.addListener(holder.onDeterminingFilename);
+} else {
+  chrome.downloads.onCreated.addListener(createCatcher(deps)); // Firefox
+}
 
 // --- Video: streams seen per tab ---
 const streams = createTabStore();

@@ -130,7 +130,15 @@ package.
 - **Catching downloads:** listens to `downloads.onCreated`; for downloads that match the rules it
   cancels and erases the browser's download (so it's not in the browser's list either) and sends
   URL, final URL, referrer, filename, size, MIME type, cookies for that URL, and user agent to
-  Goatload. If Goatload doesn't answer within a couple of seconds, it lets the browser download.
+  Goatload. If Goatload doesn't answer in time (10 seconds in Edge and Chrome, 3 in Firefox), it lets
+  the browser download.
+- **The browser's own question** ("What do you want to do with ...?", Edge's and Chrome's setting to ask
+  before each download). The browser asks once it knows the file name, so in Edge and Chrome the
+  extension also listens to `downloads.onDeterminingFilename` and holds the name, without changing it,
+  until Goatload has answered. A download Goatload takes is gone before the question; one the browser
+  keeps gets its question as usual, with the browser's download pop-up switched on so it shows. A
+  "yes" that arrives after the 10 seconds still removes the browser's copy and its open question, so a
+  file is never downloaded twice. Firefox has no such event and works as before.
 - **The catch box** (Chris's pick: a box, like IDM). Goatload answers the extension at once
   ("accepted", so the browser's download is canceled), then shows a box in front: filename
   (editable), size, folder and category, private toggle, and for video a quality list. Buttons:
