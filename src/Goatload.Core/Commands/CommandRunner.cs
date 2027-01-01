@@ -324,10 +324,10 @@ public sealed class CommandRunner
         if (name != null && urls.Count > 1) throw Bad("--name works with one link only.");
         var isPrivate = IsPrivate(c, [.. urls]);
         var picked = c.Args.Text("category") is { } cat ? Enum.Parse<Category>(cat) : (Category?)null;
+        var files = string.IsNullOrWhiteSpace(name) ? await NamePicker.AskAllAsync(_host.Http, urls) : [FileNames.Sanitize(name)];
         var added = new JsonArray();
-        foreach (var u in urls)
+        foreach (var (u, file) in urls.Zip(files))
         {
-            var file = string.IsNullOrWhiteSpace(name) ? FileNames.FromUrl(u) : FileNames.Sanitize(name);
             var category = picked ?? Categorizer.For(file);
             var r = await Guard(isPrivate, () => _host.Manager.AddAsync(
                 new NewDownload(u.OriginalString, null, null, file, Folder(c, isPrivate, category), category, null, isPrivate), start: !c.Args.Flag("later")));

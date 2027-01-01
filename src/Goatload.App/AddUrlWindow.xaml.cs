@@ -112,9 +112,10 @@ public partial class AddUrlWindow : Window
         try
         {
             var settings = _app.Settings;
-            foreach (var u in urls)
+            var names = await NamePicker.AskAllAsync(Http, urls);
+            if (!IsLoaded) return; // closed meanwhile
+            foreach (var (u, name) in urls.Zip(names))
             {
-                var name = FileNames.FromUrl(u);
                 var category = CategoryBox.SelectedItem is Category c ? c : Categorizer.For(name);
                 var dir = folder.Length > 0 ? folder : PrivateRules.TargetDir(IsPrivate, _app.PrivateConfig?.Folder ?? "", settings.FolderFor(category));
                 await _app.Manager.AddAsync(new NewDownload(u.OriginalString, null, null, name, dir, category, null, IsPrivate), start);

@@ -111,8 +111,8 @@ public sealed class DownloadStoreTests : IDisposable
         Schema.Migrate(c);
         using var cmd = c.CreateCommand();
         cmd.CommandText = "PRAGMA user_version";
-        Assert.Equal(4L, (long)cmd.ExecuteScalar()!);
-        Assert.Equal(4, Schema.Current);
+        Assert.Equal(5L, (long)cmd.ExecuteScalar()!);
+        Assert.Equal(5, Schema.Current);
     }
 
     [Fact]

@@ -56,12 +56,24 @@ public static class FileNames
     }
 
     /// <summary>
+    /// Whether the name really ends in an extension: letters and digits with at least one letter (or a split archive's
+    /// ".001"). "Pack_1.1" and "Dr. Goat" have none.
+    /// </summary>
+    public static bool HasExtension(string fileName)
+    {
+        var dot = fileName.LastIndexOf('.');
+        var ext = fileName[(dot + 1)..];
+        return dot > 0 && ext.Length is > 0 and <= 16 && ext.All(char.IsAsciiLetterOrDigit)
+            && (ext.Any(char.IsAsciiLetter) || ext.Length == 3 && ext[0] == '0');
+    }
+
+    /// <summary>
     /// Returns fileName, or "stem (n).ext" when the name is taken on disk (file, folder or aria2 control file)
     /// or reserved by another download that hasn't written its file yet. Never overwrite.
     /// </summary>
     public static string Unique(string dir, string fileName, IReadOnlySet<string> reservedFullPaths)
     {
-        var ext = Extension(fileName);
+        var ext = HasExtension(fileName) ? Extension(fileName) : "";
         var stem = fileName[..^ext.Length];
         for (var n = 1; ; n++)
         {

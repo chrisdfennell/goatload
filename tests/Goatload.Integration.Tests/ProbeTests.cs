@@ -17,6 +17,13 @@ public sealed class ProbeTests : IAsyncLifetime
     public async Task ContentDisposition_GivesName() =>
         Assert.Equal("report final.pdf", (await Probe.GetAsync(_http, _s.Url("/cd"), null, default)).FileName);
 
+    [Theory]
+    [InlineData("/cd", "report final.pdf")]
+    [InlineData("/redirect", "real.zip")]
+    [InlineData("/loose", "my pack 1.1.zip")]
+    public async Task Name_FromTheServer(string path, string expected) =>
+        Assert.Equal(expected, await NamePicker.AskAsync(_http, _s.Url(path), TimeSpan.FromSeconds(10), browser: "a page title"));
+
     [Fact]
     public async Task RangeServer_GivesSize()
     {

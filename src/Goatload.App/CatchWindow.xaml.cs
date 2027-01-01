@@ -26,13 +26,16 @@ public partial class CatchWindow : Window
     private readonly DownloadManager _mgr;
     private readonly Settings _settings;
     private readonly CancellationTokenSource _probe = new();
-    private bool _settingText, _nameEdited, _folderEdited;
+    private bool _settingText, _nameEdited, _folderEdited, _categoryPicked;
+    /// <summary>Asking the site for the file's real name and size; null when the browser knew both.</summary>
+    private Task? _asking;
+    private string _realName = "";
 
     public CatchWindow(CatchRequest req, bool isPrivate, DownloadManager mgr, Settings s) : this(mgr, s, req.Window, isPrivate)
     {
         _req = req;
         HostText.Text = (req.FinalUrl ?? req.Url).Host;
-        SetName(req.FileName ?? FileNames.FromUrl(req.FinalUrl ?? req.Url));
+        SetRealName(new ProbeResult(null, null));
         SetSize(req.Size);
     }
 
@@ -85,13 +88,23 @@ public partial class CatchWindow : Window
             QualityNote.Text = options.Count > 1 ? "" : "Goatload takes the best it finds.";
             return;
         }
-        if (_req!.FileName == null || _req.Size == null)
-        {
-            var probe = await Probe.GetAsync(Http, _req.FinalUrl ?? _req.Url, MessageRouter.Headers(_req), _probe.Token);
-            if (!IsLoaded) return;
-            if (_req.FileName == null && probe.FileName != null && !_nameEdited) SetName(probe.FileName);
-            if (_req.Size == null) SetSize(probe.Size);
-        }
+        if (!NamePicker.Settled(_req!.FileName) || _req.Size == null) await (_asking = AskSiteAsync(_req));
+    }
+
+    private async Task AskSiteAsync(CatchRequest req)
+    {
+        var probe = await Probe.GetAsync(Http, req.FinalUrl ?? req.Url, MessageRouter.Headers(req), _probe.Token);
+        if (!IsLoaded) return;
+        SetRealName(probe);
+        SetSize(req.Size ?? probe.Size);
+    }
+
+    /// <summary>A name typed meanwhile stays; Start asks when it has no ending.</summary>
+    private void SetRealName(ProbeResult probe)
+    {
+        _realName = NamePicker.Pick(probe with { FinalUrl = probe.FinalUrl ?? _req!.FinalUrl }, _req!.Url, _req.FileName, _req.Mime);
+        if (!_nameEdited) SetName(_realName);
+        else SetCategory(Categorizer.For(NamePicker.WithExtensionOf(FileNames.Sanitize(NameBox.Text), _realName)));
     }
 
     private void PlaceNearBrowser()
@@ -114,7 +127,15 @@ public partial class CatchWindow : Window
         _settingText = true;
         NameBox.Text = name;
         _settingText = false;
-        CategoryBox.SelectedItem = _video != null ? Category.Video : Categorizer.For(name);
+        SetCategory(_video != null ? Category.Video : Categorizer.For(name));
+    }
+
+    /// <summary>The category that goes with the name, unless one was picked by hand.</summary>
+    private void SetCategory(Category c)
+    {
+        if (_categoryPicked) return;
+        CategoryBox.SelectedItem = c;
+        _categoryPicked = false; // that was us
     }
 
     private void SetSize(long? size) => SizeText.Text = size is { } s ? Units.Size(s) : "size unknown";
@@ -133,7 +154,11 @@ public partial class CatchWindow : Window
     /// <summary>The App hides it while Private is locked.</summary>
     public bool ShowsPrivate => IsPrivate;
 
-    private void CategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => SetDefaultFolder();
+    private void CategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _categoryPicked = true;
+        SetDefaultFolder();
+    }
 
     private void PrivateBox_Changed(object sender, RoutedEventArgs e)
     {
@@ -164,7 +189,33 @@ public partial class CatchWindow : Window
 
     private async Task AddAsync(bool start)
     {
+        if (_asking is { IsCompleted: false })
+        {
+            // Started before the site answered: without its answer the file could end up without its name and type.
+            IsEnabled = false;
+            SizeText.Text = "asking the site for the file's name...";
+            await _asking;
+            if (!IsLoaded) return; // closed meanwhile
+            IsEnabled = true;
+        }
         var name = FileNames.Sanitize(NameBox.Text);
+        var keepName = false;
+        if (_video == null)
+        {
+            if (_nameEdited && NamePicker.EndingQuestion(name, _realName) is { } question)
+            {
+                switch (AskEnding(question, name))
+                {
+                    case Ending.Add: name = question.WithEnding; break;
+                    case Ending.Without: keepName = true; break;
+                    default:
+                        NameBox.Focus();
+                        NameBox.SelectAll();
+                        return;
+                }
+            }
+            SetCategory(Categorizer.For(NamePicker.WithExtensionOf(name, _realName)));
+        }
         var folder = FolderBox.Text.Trim();
         if (!Path.IsPathFullyQualified(folder))
         {
@@ -186,7 +237,7 @@ public partial class CatchWindow : Window
             else
             {
                 var category = CategoryBox.SelectedItem is Category c ? c : Categorizer.For(name);
-                await _mgr.AddAsync(MessageRouter.ToNewDownload(_req!, name, folder, category, IsPrivate), start);
+                await _mgr.AddAsync(MessageRouter.ToNewDownload(_req!, name, folder, category, IsPrivate, keepName), start);
             }
             Close();
         }
@@ -196,6 +247,21 @@ public partial class CatchWindow : Window
             // A private add's error could name the file or the private folder.
             ShowError(IsPrivate ? "Couldn't add it. Check the folder and try again." : "Couldn't add it: " + ex.Message);
         }
+    }
+
+    private enum Ending { Back, Without, Add }
+
+    private Ending AskEnding(EndingQuestion q, string name)
+    {
+        const string title = "This name has no ending";
+        // A private name stays out of it: the dialog could still be up when Private locks and hides this box.
+        var detail = IsPrivate ? null : name;
+        if (q.Ending is { } ending)
+            return GoatDialog.Ask(this, title, $"Windows uses the ending to know what opens a file. This is a {ending} file.", detail,
+                new Choice("Cancel", IsCancel: true), new Choice("Save without it"), new Choice("Add " + ending, ChoiceLook.Primary, IsDefault: true)) switch
+            { 2 => Ending.Add, 1 => Ending.Without, _ => Ending.Back };
+        return GoatDialog.Ask(this, title, "Windows won't know how to open it.", detail,
+            new Choice("Save anyway"), new Choice("Go back", ChoiceLook.Primary, IsDefault: true, IsCancel: true)) == 0 ? Ending.Without : Ending.Back;
     }
 
     private void ShowError(string text)

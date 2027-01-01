@@ -120,6 +120,19 @@ Things IDM has that Chris didn't mention; left out until he asks.
 - **Video format** (Vickie's call): highest resolution first; at equal resolution prefer H.264/AAC
   so the `.mp4` plays everywhere; never re-encode, only join/remux (`--merge-output-format mp4`),
   so a video job finishes seconds after its download does.
+- **File names:** the server's own name (`Content-Disposition`, `filename*` before `filename`) wins; then a
+  real file name from the browser, then the address after redirects, then the first address. A title or link
+  text is only the last resort. A name without an extension gets one from the server's content type, and a
+  finished file that still has none gets it from its first bytes, never a program's: that one only comes from
+  the server or the address. The category follows what the file is, unless he picked one. Start
+  waits for the server's answer (10 seconds at most).
+- **A name typed without an ending** (Chris's wish: prompt, but allow it). When he types a name in the catch box
+  and leaves the extension out ("v1.1" and "Mr. Goat" have none), Start and Later ask first: **Add .zip** (the
+  real one, Enter), **Save without it**, or **Cancel** back to the box with the name selected. When nobody knows
+  the real one: **Save anyway** or **Go back**. A name he agreed to is kept to the letter, also after a restart:
+  nothing is added when the file is finished. Downloads that start without the box never ask and follow the rule above.
+- **A link the site refuses** (401, 403, 410) before the first byte shows "The site refused this link, it may have
+  expired. Open the page and press Download again".
 - **Same filename already exists** (Vickie's call): add ` (2)`, ` (3)`; never overwrite.
 
 ## Browser extension
@@ -130,7 +143,15 @@ package.
 - **Catching downloads:** listens to `downloads.onCreated`; for downloads that match the rules it
   cancels and erases the browser's download (so it's not in the browser's list either) and sends
   URL, final URL, referrer, filename, size, MIME type, cookies for that URL, and user agent to
-  Goatload. If Goatload doesn't answer within a couple of seconds, it lets the browser download.
+  Goatload. If Goatload doesn't answer in time (10 seconds in Edge and Chrome, 3 in Firefox), it lets
+  the browser download.
+- **The browser's own question** ("What do you want to do with ...?", Edge's and Chrome's setting to ask
+  before each download). The browser asks once it knows the file name, so in Edge and Chrome the
+  extension also listens to `downloads.onDeterminingFilename` and holds the name, without changing it,
+  until Goatload has answered. A download Goatload takes is gone before the question; one the browser
+  keeps gets its question as usual, with the browser's download pop-up switched on so it shows. A
+  "yes" that arrives after the 10 seconds still removes the browser's copy and its open question, so a
+  file is never downloaded twice. Firefox has no such event and works as before.
 - **The catch box** (Chris's pick: a box, like IDM). Goatload answers the extension at once
   ("accepted", so the browser's download is canceled), then shows a box in front: filename
   (editable), size, folder and category, private toggle, and for video a quality list. Buttons:

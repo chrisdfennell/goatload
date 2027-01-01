@@ -35,16 +35,27 @@ function withTimeout(promise, ms) {
 /**
  * Handles downloads.onCreated. Never loses a download: anything other than a clear "accepted"
  * from Goatload within timeoutMs lets the browser carry on.
+ * holdsName: Chromium, where createNameHolder keeps the browser's own question back until this is decided.
  */
 export function createCatcher(deps) {
-  const { downloads, sendNative, getCookies, getWindow, getRules, setRules, bypass, userAgent, timeoutMs = 3000 } = deps;
+  const { downloads, sendNative, getCookies, getWindow, getRules, setRules, bypass, userAgent, timeoutMs = 3000, holdsName = false } = deps;
+
+  async function takeBack(item, reply) {
+    await quiet(() => downloads.cancel(item.id));
+    await quiet(() => downloads.erase({ id: item.id }));
+    if (reply.rules) await quiet(() => setRules(reply.rules));
+  }
+
+  /** The browser keeps it. Its pop-up also asks "What do you want to do with ...?", so it has to be on for that. */
+  const leave = async () => { if (holdsName) await quiet(() => downloads.setUi(true)); };
+
   return async function onCreated(item) {
     if (item.state !== "in_progress") return;
     const url = item.finalUrl || item.url;
-    if (!WEB.has(scheme(item.url)) || !WEB.has(scheme(url))) return;
-    if (bypass.consume(item.url) || (item.finalUrl && bypass.consume(item.finalUrl))) return;
+    if (!WEB.has(scheme(item.url)) || !WEB.has(scheme(url))) return leave();
+    if (bypass.consume(item.url) || (item.finalUrl && bypass.consume(item.finalUrl))) return leave();
     const rules = await getRules();
-    if (!shouldCatch(item, rules)) return;
+    if (!shouldCatch(item, rules)) return leave();
 
     await quiet(() => downloads.pause(item.id));
     if (downloads.refresh && knownSize(item) === null) {
@@ -56,27 +67,50 @@ export function createCatcher(deps) {
         return;
       }
     }
-    let reply = null;
-    try {
-      reply = await withTimeout((async () => {
-        const [cookies, window] = await Promise.all([getCookies(url), getWindow()]);
-        return sendNative(buildCatchMessage(item, { cookies, userAgent, window, private: false }));
-      })(), timeoutMs);
-    } catch {
-      reply = null;
-    }
+    let answered = false;
+    const asking = (async () => {
+      const [cookies, window] = await Promise.all([getCookies(url), getWindow()]);
+      return sendNative(buildCatchMessage(item, { cookies, userAgent, window, private: false }));
+    })().catch(() => null).finally(() => { answered = true; });
+    const reply = await withTimeout(asking, timeoutMs);
 
     // The browser decides on its pop-up before onCreated fires, so it's switched for the next download:
     // off while Goatload answers, back on when it doesn't (the browser then keeps showing its own downloads).
-    if (downloads.setUi) await quiet(() => downloads.setUi(reply?.ok === true ? false : true));
+    // With the name held it isn't up yet, so there it only depends on who gets this download.
+    const taken = reply?.accepted === true;
+    if (downloads.setUi) await quiet(() => downloads.setUi(holdsName ? !taken : reply?.ok !== true));
 
-    if (reply && reply.accepted === true) {
-      await quiet(() => downloads.cancel(item.id));
-      await quiet(() => downloads.erase({ id: item.id }));
-      if (reply.rules) await quiet(() => setRules(reply.rules));
-    } else {
-      await quiet(() => downloads.resume(item.id));
+    if (taken) return takeBack(item, reply);
+    await quiet(() => downloads.resume(item.id));
+    // A yes after the wait means Goatload downloads it too: the browser's copy, or its unanswered question, goes.
+    if (holdsName && !answered) {
+      asking.then(async (late) => {
+        if (late?.accepted === true && await downloads.isRunning(item.id)) await takeBack(item, late);
+      }).catch(() => {});
     }
+  };
+}
+
+/**
+ * Handles downloads.onDeterminingFilename (Chromium only). With "ask before downloading" on, the browser asks its
+ * question as soon as the name is known, and cancelling the download doesn't always close it. So the name waits for
+ * the decision: a download Goatload takes is gone before the browser asks, any other gets its question as always.
+ * Wraps the onCreated handler in place: listen to both.
+ */
+export function createNameHolder(decide) {
+  const open = new Map();
+  return {
+    onCreated(item) {
+      const decided = decide(item).finally(() => open.delete(item.id));
+      open.set(item.id, decided);
+      return decided;
+    },
+    onDeterminingFilename(item, suggest) {
+      const decided = open.get(item.id);
+      if (!decided) return false; // settled already, or a resumed download: nothing to wait for
+      decided.catch(() => {}).then(() => suggest());
+      return true;
+    },
   };
 }
 

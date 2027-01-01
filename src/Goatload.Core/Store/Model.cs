@@ -45,5 +45,8 @@ public sealed record DownloadRecord
     /// <summary>Torrents: bytes uploaded over all sessions; aria2 forgets them at restart.</summary>
     public long UploadedBytes { get; init; }
 
+    /// <summary>Files: Chris agreed to a name without an ending, so the finished file gets none.</summary>
+    public bool KeepName { get; init; }
+
     public string FullPath => Path.Combine(Dir, FileName);
 }

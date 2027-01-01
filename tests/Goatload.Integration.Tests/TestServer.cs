@@ -90,6 +90,16 @@ public sealed class TestServer : IAsyncDisposable
             ctx.Response.Headers.ContentDisposition = "attachment; filename=\"report final.pdf\"";
             await ctx.Response.WriteAsync("%PDF-1.4 tiny");
         }
+        else if (path == "/redirect")
+        {
+            ctx.Response.Redirect("/file/real.zip");
+        }
+        else if (path == "/loose")
+        {
+            ctx.Response.ContentType = "application/zip";
+            ctx.Response.Headers.ContentDisposition = "attachment; filename=my pack 1.1"; // no quotes, no extension
+            await ctx.Response.WriteAsync("PK");
+        }
         else if (path == "/blank")
         {
             ctx.Response.ContentType = "text/html";
