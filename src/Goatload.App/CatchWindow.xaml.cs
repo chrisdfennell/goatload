@@ -130,7 +130,7 @@ public partial class CatchWindow : Window
         SetCategory(_video != null ? Category.Video : Categorizer.For(name));
     }
 
-    /// <summary>The category that goes with the name, unless Chris picked one himself.</summary>
+    /// <summary>The category that goes with the name, unless one was picked by hand.</summary>
     private void SetCategory(Category c)
     {
         if (_categoryPicked) return;
