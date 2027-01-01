@@ -99,7 +99,7 @@ public partial class CatchWindow : Window
         SetSize(req.Size ?? probe.Size);
     }
 
-    /// <summary>A name typed meanwhile stays; Start gives it the real one's extension.</summary>
+    /// <summary>A name typed meanwhile stays; Start asks when it has no ending.</summary>
     private void SetRealName(ProbeResult probe)
     {
         _realName = NamePicker.Pick(probe with { FinalUrl = probe.FinalUrl ?? _req!.FinalUrl }, _req!.Url, _req.FileName, _req.Mime);
@@ -199,10 +199,22 @@ public partial class CatchWindow : Window
             IsEnabled = true;
         }
         var name = FileNames.Sanitize(NameBox.Text);
+        var keepName = false;
         if (_video == null)
         {
-            name = NamePicker.WithExtensionOf(name, _realName);
-            SetCategory(Categorizer.For(name));
+            if (_nameEdited && NamePicker.EndingQuestion(name, _realName) is { } question)
+            {
+                switch (AskEnding(question, name))
+                {
+                    case Ending.Add: name = question.WithEnding; break;
+                    case Ending.Without: keepName = true; break;
+                    default:
+                        NameBox.Focus();
+                        NameBox.SelectAll();
+                        return;
+                }
+            }
+            SetCategory(Categorizer.For(NamePicker.WithExtensionOf(name, _realName)));
         }
         var folder = FolderBox.Text.Trim();
         if (!Path.IsPathFullyQualified(folder))
@@ -225,7 +237,7 @@ public partial class CatchWindow : Window
             else
             {
                 var category = CategoryBox.SelectedItem is Category c ? c : Categorizer.For(name);
-                await _mgr.AddAsync(MessageRouter.ToNewDownload(_req!, name, folder, category, IsPrivate), start);
+                await _mgr.AddAsync(MessageRouter.ToNewDownload(_req!, name, folder, category, IsPrivate, keepName), start);
             }
             Close();
         }
@@ -235,6 +247,21 @@ public partial class CatchWindow : Window
             // A private add's error could name the file or the private folder.
             ShowError(IsPrivate ? "Couldn't add it. Check the folder and try again." : "Couldn't add it: " + ex.Message);
         }
+    }
+
+    private enum Ending { Back, Without, Add }
+
+    private Ending AskEnding(EndingQuestion q, string name)
+    {
+        const string title = "This name has no ending";
+        // A private name stays out of it: the dialog could still be up when Private locks and hides this box.
+        var detail = IsPrivate ? null : name;
+        if (q.Ending is { } ending)
+            return GoatDialog.Ask(this, title, $"Windows uses the ending to know what opens a file. This is a {ending} file.", detail,
+                new Choice("Cancel", IsCancel: true), new Choice("Save without it"), new Choice("Add " + ending, ChoiceLook.Primary, IsDefault: true)) switch
+            { 2 => Ending.Add, 1 => Ending.Without, _ => Ending.Back };
+        return GoatDialog.Ask(this, title, "Windows won't know how to open it.", detail,
+            new Choice("Save anyway"), new Choice("Go back", ChoiceLook.Primary, IsDefault: true, IsCancel: true)) == 0 ? Ending.Without : Ending.Back;
     }
 
     private void ShowError(string text)

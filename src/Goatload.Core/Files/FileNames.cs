@@ -73,7 +73,7 @@ public static class FileNames
     /// </summary>
     public static string Unique(string dir, string fileName, IReadOnlySet<string> reservedFullPaths)
     {
-        var ext = Extension(fileName);
+        var ext = HasExtension(fileName) ? Extension(fileName) : "";
         var stem = fileName[..^ext.Length];
         for (var n = 1; ; n++)
         {

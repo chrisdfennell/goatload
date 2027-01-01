@@ -4,7 +4,7 @@ namespace Goatload.Core.Store;
 
 public static class Schema
 {
-    public const int Current = 4;
+    public const int Current = 5;
 
     public static void Migrate(SqliteConnection c)
     {
@@ -58,6 +58,13 @@ public static class Schema
             using var tx = c.BeginTransaction();
             Exec(c, "ALTER TABLE downloads ADD COLUMN sealed BLOB", tx);
             Exec(c, "PRAGMA user_version = 4", tx);
+            tx.Commit();
+        }
+        if (version < 5)
+        {
+            using var tx = c.BeginTransaction();
+            Exec(c, "ALTER TABLE downloads ADD COLUMN keep_name INTEGER NOT NULL DEFAULT 0", tx);
+            Exec(c, "PRAGMA user_version = 5", tx);
             tx.Commit();
         }
     }

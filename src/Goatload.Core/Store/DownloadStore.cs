@@ -11,7 +11,7 @@ public sealed class DownloadStore : IDisposable
 {
     private const string HeadersPurpose = "Goatload.headers";
     private const string PrivatePurpose = "Goatload.private";
-    private const string Columns = "id, kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height, info_hash, torrent_file, selected_files, uploaded_bytes, sealed";
+    private const string Columns = "id, kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height, info_hash, torrent_file, selected_files, uploaded_bytes, sealed, keep_name";
 
     /// <summary>A private row's identifying fields, kept only DPAPI-sealed; its plain columns stay empty.</summary>
     private sealed record Sealed(string Url, string? FinalUrl, string? PageUrl, string FileName, string Dir, string? Error,
@@ -42,8 +42,8 @@ public sealed class DownloadStore : IDisposable
         {
             using var cmd = _c.CreateCommand();
             cmd.CommandText = """
-                INSERT INTO downloads (kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height, info_hash, torrent_file, selected_files, uploaded_bytes, sealed)
-                VALUES ($kind, $url, $final_url, $page_url, $file_name, $dir, $category, $status, $total_bytes, $done_bytes, $is_private, $created_at, $finished_at, $error, $headers, $streams_json, $quality_height, $info_hash, $torrent_file, $selected_files, $uploaded_bytes, $sealed);
+                INSERT INTO downloads (kind, url, final_url, page_url, file_name, dir, category, status, total_bytes, done_bytes, is_private, created_at, finished_at, error, headers, streams_json, quality_height, info_hash, torrent_file, selected_files, uploaded_bytes, sealed, keep_name)
+                VALUES ($kind, $url, $final_url, $page_url, $file_name, $dir, $category, $status, $total_bytes, $done_bytes, $is_private, $created_at, $finished_at, $error, $headers, $streams_json, $quality_height, $info_hash, $torrent_file, $selected_files, $uploaded_bytes, $sealed, $keep_name);
                 SELECT last_insert_rowid();
                 """;
             Bind(cmd, r);
@@ -61,7 +61,7 @@ public sealed class DownloadStore : IDisposable
                     category=$category, status=$status, total_bytes=$total_bytes, done_bytes=$done_bytes, is_private=$is_private,
                     created_at=$created_at, finished_at=$finished_at, error=$error, headers=$headers,
                     streams_json=$streams_json, quality_height=$quality_height,
-                    info_hash=$info_hash, torrent_file=$torrent_file, selected_files=$selected_files, uploaded_bytes=$uploaded_bytes, sealed=$sealed
+                    info_hash=$info_hash, torrent_file=$torrent_file, selected_files=$selected_files, uploaded_bytes=$uploaded_bytes, sealed=$sealed, keep_name=$keep_name
                 WHERE id=$id
                 """;
             Bind(cmd, r);
@@ -171,6 +171,7 @@ public sealed class DownloadStore : IDisposable
         cmd.Parameters.AddWithValue("$selected_files", N(r.SelectedFiles));
         cmd.Parameters.AddWithValue("$uploaded_bytes", r.UploadedBytes);
         cmd.Parameters.Add("$sealed", SqliteType.Blob).Value = N(@sealed);
+        cmd.Parameters.AddWithValue("$keep_name", r.KeepName ? 1 : 0);
     }
 
     private static DownloadRecord Read(SqliteDataReader rd)
@@ -206,6 +207,7 @@ public sealed class DownloadStore : IDisposable
             TorrentFile = S(19),
             SelectedFiles = S(20),
             UploadedBytes = rd.GetInt64(21),
+            KeepName = rd.GetInt64(23) != 0,
         };
         if (rd.IsDBNull(22)) return rec;
         Sealed? s = null;

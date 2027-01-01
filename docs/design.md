@@ -124,9 +124,13 @@ Things IDM has that Chris didn't mention; left out until he asks.
   real file name from the browser, then the address after redirects, then the first address. A title or link
   text is only the last resort. A name without an extension gets one from the server's content type, and a
   finished file that still has none gets it from its first bytes, never a program's: that one only comes from
-  the server or the address. A name Chris types in the catch box stays, with the file's extension added when he
-  leaves it out. The category follows the final name, unless he picked one. Start waits for the server's answer
-  (10 seconds at most).
+  the server or the address. The category follows what the file is, unless he picked one. Start
+  waits for the server's answer (10 seconds at most).
+- **A name typed without an ending** (Chris's wish: prompt, but allow it). When he types a name in the catch box
+  and leaves the extension out ("v1.1" and "Mr. Goat" have none), Start and Later ask first: **Add .zip** (the
+  real one, Enter), **Save without it**, or **Cancel** back to the box with the name selected. When nobody knows
+  the real one: **Save anyway** or **Go back**. A name he agreed to is kept to the letter, also after a restart:
+  nothing is added when the file is finished. Downloads that start without the box never ask and follow the rule above.
 - **A link the site refuses** (401, 403, 410) before the first byte shows "The site refused this link, it may have
   expired. Open the page and press Download again".
 - **Same filename already exists** (Vickie's call): add ` (2)`, ` (3)`; never overwrite.

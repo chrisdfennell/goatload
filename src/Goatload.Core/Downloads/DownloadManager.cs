@@ -11,7 +11,7 @@ namespace Goatload.Core.Downloads;
 
 public sealed record NewDownload(
     string Url, string? FinalUrl, string? PageUrl, string FileName, string Dir, Category Category,
-    RequestHeaders? Headers, bool IsPrivate = false);
+    RequestHeaders? Headers, bool IsPrivate = false, bool KeepName = false);
 
 public sealed record AddTorrentResult(DownloadRecord Record, bool AlreadyThere);
 
@@ -194,6 +194,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             IsPrivate = d.IsPrivate,
             CreatedAt = time.GetUtcNow(),
             Headers = d.Headers,
+            KeepName = d.KeepName,
         };
         rec = rec with { Id = store.Insert(rec) };
         if (CantReachFolder(rec)) return Hold(rec, neverSent: true);
@@ -958,6 +959,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     /// <summary>
     /// A finished file whose name has no extension gets the one its first bytes show, and the category that goes with it
     /// (with its folder, when it's in Other's). Never over another file; a file that can't be renamed now keeps its name.
+    /// With <see cref="DownloadRecord.KeepName"/> only the category follows.
     /// </summary>
     private async Task<DownloadRecord> WithExtensionAsync(DownloadRecord r)
     {
@@ -978,7 +980,13 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
                     if (SamePath(Path.GetPathRoot(Path.GetFullPath(folder))!, Path.GetPathRoot(Path.GetFullPath(dir))!)) dir = folder;
                 }
                 Directory.CreateDirectory(dir);
-                name = FileNames.Unique(dir, name, Reserved(r.Id));
+                if (r.KeepName)
+                {
+                    // To the letter: no " (2)" either, so with the name taken over there it stays here.
+                    if (SamePath(dir, r.Dir) || FileNames.Unique(dir, r.FileName, Reserved(r.Id)) != r.FileName) return r with { Category = category };
+                    name = r.FileName;
+                }
+                else name = FileNames.Unique(dir, name, Reserved(r.Id));
                 File.Move(r.FullPath, Path.Combine(dir, name));
                 return r with { FileName = name, Dir = dir, Category = category };
             }

@@ -71,6 +71,13 @@ public sealed class FileNamesTests : IDisposable
     }
 
     [Fact]
+    public void Unique_VersionNumber_IsNotSplit()
+    {
+        Touch("Pack v1.1");
+        Assert.Equal("Pack v1.1 (2)", FileNames.Unique(_dir, "Pack v1.1", None));
+    }
+
+    [Fact]
     public void Unique_DoubleExtension()
     {
         Touch("archive.tar.gz");

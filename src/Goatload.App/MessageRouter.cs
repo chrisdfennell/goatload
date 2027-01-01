@@ -136,6 +136,6 @@ public sealed class MessageRouter(App app)
     public static RequestHeaders Headers(CatchRequest req) =>
         new(req.Cookies, req.Referrer?.OriginalString, req.UserAgent);
 
-    public static NewDownload ToNewDownload(CatchRequest req, string name, string dir, Category category, bool isPrivate) =>
-        new(req.Url.OriginalString, req.FinalUrl?.OriginalString, req.Referrer?.OriginalString, name, dir, category, Headers(req), isPrivate);
+    public static NewDownload ToNewDownload(CatchRequest req, string name, string dir, Category category, bool isPrivate, bool keepName = false) =>
+        new(req.Url.OriginalString, req.FinalUrl?.OriginalString, req.Referrer?.OriginalString, name, dir, category, Headers(req), isPrivate, keepName);
 }

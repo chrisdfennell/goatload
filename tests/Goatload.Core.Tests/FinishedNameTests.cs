@@ -30,10 +30,10 @@ public sealed class FinishedNameTests : IDisposable
         try { Directory.Delete(_dir, true); } catch { }
     }
 
-    private async Task<DownloadRecord> FinishAsync(string name, byte[] content, string? dir = null, bool isPrivate = false, Category? category = null)
+    private async Task<DownloadRecord> FinishAsync(string name, byte[] content, string? dir = null, bool isPrivate = false, Category? category = null, bool keepName = false)
     {
         var c = category ?? Categorizer.For(name);
-        var r = await _mgr.AddAsync(new NewDownload("https://example.com/get/12345", null, null, name, dir ?? _settings.FolderFor(c), c, null, isPrivate), start: true);
+        var r = await _mgr.AddAsync(new NewDownload("https://example.com/get/12345", null, null, name, dir ?? _settings.FolderFor(c), c, null, isPrivate, keepName), start: true);
         File.WriteAllBytes(r.FullPath, content);
         var job = _aria.Jobs.Last();
         job.Total = job.Completed = content.Length;
@@ -52,6 +52,25 @@ public sealed class FinishedNameTests : IDisposable
         Assert.Equal(_settings.FolderFor(Category.Compressed), r.Dir);
         Assert.Equal(Zip, File.ReadAllBytes(r.FullPath));
         Assert.Empty(Directory.GetFiles(_settings.FolderFor(Category.Other)));
+    }
+
+    [Fact]
+    public async Task AgreedToNoEnding_KeepsTheName_CategoryFollowsTheContent()
+    {
+        var r = await FinishAsync("my pack", Zip, keepName: true);
+        Assert.Equal(("my pack", Category.Compressed, _settings.FolderFor(Category.Compressed)), (r.FileName, r.Category, r.Dir));
+        Assert.Equal(Zip, File.ReadAllBytes(r.FullPath));
+    }
+
+    [Fact]
+    public async Task AgreedToNoEnding_NameTakenThere_StaysWhereItIs()
+    {
+        var taken = Path.Combine(_settings.FolderFor(Category.Compressed), "my pack");
+        Directory.CreateDirectory(Path.GetDirectoryName(taken)!);
+        File.WriteAllText(taken, "mine");
+        var r = await FinishAsync("my pack", Zip, keepName: true);
+        Assert.Equal(("my pack", Category.Compressed, _settings.FolderFor(Category.Other)), (r.FileName, r.Category, r.Dir));
+        Assert.Equal("mine", File.ReadAllText(taken));
     }
 
     [Fact]

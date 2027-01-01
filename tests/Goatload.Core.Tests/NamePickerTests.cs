@@ -52,6 +52,29 @@ public sealed class NamePickerTests
         Assert.Equal(expected, NamePicker.WithExtensionOf(typed, real));
 
     [Theory]
+    [InlineData("my pack", "Pack_1.1.zip", ".zip")]
+    [InlineData("Pack v1.1", "Pack_1.1.tar.gz", ".tar.gz")]
+    [InlineData("Mr. Goat", "12345", null)] // the site didn't say
+    [InlineData("v1.1", "Pack_1.1", null)]
+    public void TypedNameWithoutEnding_IsAsked(string typed, string real, string? ending)
+    {
+        var q = NamePicker.EndingQuestion(typed, real);
+        Assert.NotNull(q);
+        Assert.Equal(ending, q.Ending);
+    }
+
+    [Theory]
+    [InlineData("my pack.zip", "Pack_1.1.zip")]
+    [InlineData("my pack.rar", "Pack_1.1.zip")] // another ending is his own choice
+    [InlineData("my pack.blend", "12345")]
+    [InlineData("12345", "12345")] // not typed: the site's own name
+    public void OtherNames_AreNotAsked(string typed, string real) => Assert.Null(NamePicker.EndingQuestion(typed, real));
+
+    [Fact]
+    public void AddIt_GivesTheWholeName() =>
+        Assert.Equal("my pack.zip", NamePicker.EndingQuestion("my pack", "Pack_1.1.zip")!.WithEnding);
+
+    [Theory]
     [InlineData("attachment; filename=\"Pack_1.1.zip\"", "Pack_1.1.zip")]
     [InlineData("attachment; filename=Pack_1.1.zip", "Pack_1.1.zip")]
     [InlineData("attachment; filename=my pack 1.zip", "my pack 1.zip")] // not quoted, against the rules, but seen

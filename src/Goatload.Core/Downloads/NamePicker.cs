@@ -3,6 +3,10 @@ using Goatload.Core.Store;
 
 namespace Goatload.Core.Downloads;
 
+/// <param name="Ending">The file's real ending (".zip"), or null when nobody knows it.</param>
+/// <param name="WithEnding">The typed name with that ending.</param>
+public sealed record EndingQuestion(string? Ending, string WithEnding);
+
 /// <summary>
 /// Which name a download gets: the server's own, then a real file name from the browser, then the address (after
 /// redirects first). What the browser has without an extension can be a page's title or a link's text: last resort.
@@ -27,6 +31,12 @@ public static class NamePicker
     /// <summary>A typed name without an extension gets the real one's.</summary>
     public static string WithExtensionOf(string typed, string real) =>
         FileNames.HasExtension(typed) || !FileNames.HasExtension(real) ? typed : FileNames.Sanitize(typed + FileNames.Extension(real));
+
+    /// <summary>What to ask before a typed name without an ending is used; null when there's nothing to ask.</summary>
+    public static EndingQuestion? EndingQuestion(string typed, string real) =>
+        typed == real || FileNames.HasExtension(typed) ? null
+        : FileNames.HasExtension(real) ? new(FileNames.Extension(real), WithExtensionOf(typed, real))
+        : new(null, typed);
 
     /// <summary>Asks the site, then picks. Never throws: without an answer the address or the browser's name has to do.</summary>
     /// <param name="finalUrl">Where the browser already was redirected to, if it was: asked instead of url.</param>
