@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Text.Json;
 using Goatload.Core.Downloads;
 using Goatload.Core.Files;
@@ -11,6 +12,7 @@ namespace Goatload.App;
 /// <summary>Answers everything that arrives on the pipe (from the native host or a second Goatload.exe).</summary>
 public sealed class MessageRouter(App app)
 {
+    private static readonly HttpClient Http = new();
     private readonly TwinCatch _twins = new(TimeProvider.System);
 
     public async Task<byte[]> HandleAsync(byte[] message)
@@ -74,11 +76,13 @@ public sealed class MessageRouter(App app)
                 if (!isPrivate || app.EnsurePrivateSetup()) app.ShowCatchBox(req, isPrivate);
             });
         }
-        else await AddSilentlyAsync(isPrivate, p =>
+        else await AddSilentlyAsync(isPrivate, async p =>
         {
-            var name = req.FileName ?? FileNames.FromUrl(req.FinalUrl ?? req.Url);
+            // The browser is waiting for the answer (Firefox 3 seconds), so the site gets 2 to name the file.
+            var name = NamePicker.Settled(req.FileName) ? req.FileName!
+                : await NamePicker.AskAsync(Http, req.Url, TimeSpan.FromSeconds(2), req.FileName, req.Mime, headers, req.FinalUrl);
             var category = Categorizer.For(name);
-            return app.Manager.AddAsync(ToNewDownload(req, name, Dir(p, category), category, p), start: true);
+            await app.Manager.AddAsync(ToNewDownload(req, name, Dir(p, category), category, p), start: true);
         });
         return Messages.Reply(true, true, settings);
     }

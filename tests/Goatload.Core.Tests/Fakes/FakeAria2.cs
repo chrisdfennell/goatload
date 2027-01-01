@@ -21,6 +21,8 @@ public sealed class FakeAria2 : IAria2
         public long Upload { get; set; }
         public long Total { get; set; }
         public long Completed { get; set; }
+        public string? ErrorCode { get; set; }
+        public string? ErrorMessage { get; set; }
     }
 
     public List<Job> Jobs { get; } = [];
@@ -75,7 +77,7 @@ public sealed class FakeAria2 : IAria2
     }
 
     private static Aria2Status StatusOf(Job j) => new(j.Gid, j.Status, j.Total, j.Completed, 0, j.Upload, 0, 0, null, 0,
-        null, null, j.Seeder, j.InfoHash, [], j.Name);
+        j.ErrorCode, j.ErrorMessage, j.Seeder, j.InfoHash, [], j.Name);
 
     public Task<Aria2Status> TellStatusAsync(string gid) =>
         Jobs.FirstOrDefault(j => j.Gid == gid) is { } j ? Task.FromResult(StatusOf(j)) : throw new Aria2Exception(1, "not found");

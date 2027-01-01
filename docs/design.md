@@ -120,6 +120,15 @@ Things IDM has that Chris didn't mention; left out until he asks.
 - **Video format** (Vickie's call): highest resolution first; at equal resolution prefer H.264/AAC
   so the `.mp4` plays everywhere; never re-encode, only join/remux (`--merge-output-format mp4`),
   so a video job finishes seconds after its download does.
+- **File names:** the server's own name (`Content-Disposition`, `filename*` before `filename`) wins; then a
+  real file name from the browser, then the address after redirects, then the first address. A title or link
+  text is only the last resort. A name without an extension gets one from the server's content type, and a
+  finished file that still has none gets it from its first bytes, never a program's: that one only comes from
+  the server or the address. A name Chris types in the catch box stays, with the file's extension added when he
+  leaves it out. The category follows the final name, unless he picked one. Start waits for the server's answer
+  (10 seconds at most).
+- **A link the site refuses** (401, 403, 410) before the first byte shows "The site refused this link, it may have
+  expired. Open the page and press Download again".
 - **Same filename already exists** (Vickie's call): add ` (2)`, ` (3)`; never overwrite.
 
 ## Browser extension

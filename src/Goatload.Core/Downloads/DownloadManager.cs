@@ -66,6 +66,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
     private string TorrentsDir => torrentsDir ?? Path.Combine(AppPaths.Data, "torrents");
 
     public const string ExpiredMessage = "Link expired, click the link again";
+    public const string RefusedMessage = "The site refused this link, it may have expired. Open the page and press Download again";
     /// <summary>The Error of a private row held before it ever ran (not shown: the row is Paused); sealed like the rest.</summary>
     private const string NeverSent = "Waiting for the private folder";
     // aria2 error codes: 3 resource not found, 22 bad HTTP status (403 and the like), 24 authorization failed.
@@ -919,6 +920,10 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
                 }
                 if (s.Status == "error" && r.Kind != DownloadKind.Torrent && updated.DoneBytes > 0 && s.ErrorCode != null && ExpiredCodes.Contains(s.ErrorCode))
                     updated = updated with { Status = DownloadStatus.Expired, Error = ExpiredMessage };
+                else if (s.Status == "error" && r.Kind == DownloadKind.File && Refused(s))
+                    updated = updated with { Error = RefusedMessage };
+                else if (s.Status == "complete" && r.Kind == DownloadKind.File)
+                    updated = await WithExtensionAsync(updated);
             }
             if (updated != r) store.Update(updated);
         }
@@ -945,6 +950,49 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             _slots = slots;
         }
     });
+
+    /// <summary>401, 403 and 410: the link itself is no good (any more), trying it again won't help.</summary>
+    private static bool Refused(Aria2Status s) => s.ErrorCode == "24"
+        || s.ErrorCode == "22" && s.ErrorMessage is { } m && (m.Contains("status=401") || m.Contains("status=403") || m.Contains("status=410"));
+
+    /// <summary>
+    /// A finished file whose name has no extension gets the one its first bytes show, and the category that goes with it
+    /// (with its folder, when it's in Other's). Never over another file; a file that can't be renamed now keeps its name.
+    /// </summary>
+    private async Task<DownloadRecord> WithExtensionAsync(DownloadRecord r)
+    {
+        if (FileNames.HasExtension(r.FileName)) return r;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (FileTypes.FromFile(r.FullPath) is not { } ext) return r;
+                var name = FileNames.Sanitize(r.FileName + ext);
+                var category = r.Category == Category.Other ? Categorizer.For(name) : r.Category;
+                var dir = r.Dir;
+                var s = settings();
+                if (!r.IsPrivate && category != r.Category && SamePath(dir, s.FolderFor(r.Category)))
+                {
+                    // Only a rename: copying a big file to another drive would hold up every other download.
+                    var folder = s.FolderFor(category);
+                    if (SamePath(Path.GetPathRoot(Path.GetFullPath(folder))!, Path.GetPathRoot(Path.GetFullPath(dir))!)) dir = folder;
+                }
+                Directory.CreateDirectory(dir);
+                name = FileNames.Unique(dir, name, Reserved(r.Id));
+                File.Move(r.FullPath, Path.Combine(dir, name));
+                return r with { FileName = name, Dir = dir, Category = category };
+            }
+            // A virus scanner often holds a new file for a moment.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == 5 || !File.Exists(r.FullPath)) return r;
+                await Task.Delay(100);
+            }
+        }
+    }
+
+    private static bool SamePath(string a, string b) => string.Equals(
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
 
     private static DownloadRecord Apply(DownloadRecord r, Aria2Status s, DateTimeOffset now) => s.Status switch
     {
@@ -1052,6 +1100,7 @@ public sealed class DownloadManager(DownloadStore store, IAria2 aria2, Func<Sett
             if (r is { Status: DownloadStatus.Downloading, DoneBytes: > 0, TotalBytes: > 0 } && new FileInfo(r.FullPath).Length == r.TotalBytes)
             {
                 r = r with { Status = DownloadStatus.Finished, DoneBytes = r.TotalBytes.Value, FinishedAt = time.GetUtcNow(), Error = null, Headers = null };
+                if (r.Kind == DownloadKind.File) r = await WithExtensionAsync(r);
                 store.Update(r);
                 return r;
             }

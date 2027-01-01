@@ -26,13 +26,16 @@ public partial class CatchWindow : Window
     private readonly DownloadManager _mgr;
     private readonly Settings _settings;
     private readonly CancellationTokenSource _probe = new();
-    private bool _settingText, _nameEdited, _folderEdited;
+    private bool _settingText, _nameEdited, _folderEdited, _categoryPicked;
+    /// <summary>Asking the site for the file's real name and size; null when the browser knew both.</summary>
+    private Task? _asking;
+    private string _realName = "";
 
     public CatchWindow(CatchRequest req, bool isPrivate, DownloadManager mgr, Settings s) : this(mgr, s, req.Window, isPrivate)
     {
         _req = req;
         HostText.Text = (req.FinalUrl ?? req.Url).Host;
-        SetName(req.FileName ?? FileNames.FromUrl(req.FinalUrl ?? req.Url));
+        SetRealName(new ProbeResult(null, null));
         SetSize(req.Size);
     }
 
@@ -85,13 +88,23 @@ public partial class CatchWindow : Window
             QualityNote.Text = options.Count > 1 ? "" : "Goatload takes the best it finds.";
             return;
         }
-        if (_req!.FileName == null || _req.Size == null)
-        {
-            var probe = await Probe.GetAsync(Http, _req.FinalUrl ?? _req.Url, MessageRouter.Headers(_req), _probe.Token);
-            if (!IsLoaded) return;
-            if (_req.FileName == null && probe.FileName != null && !_nameEdited) SetName(probe.FileName);
-            if (_req.Size == null) SetSize(probe.Size);
-        }
+        if (!NamePicker.Settled(_req!.FileName) || _req.Size == null) await (_asking = AskSiteAsync(_req));
+    }
+
+    private async Task AskSiteAsync(CatchRequest req)
+    {
+        var probe = await Probe.GetAsync(Http, req.FinalUrl ?? req.Url, MessageRouter.Headers(req), _probe.Token);
+        if (!IsLoaded) return;
+        SetRealName(probe);
+        SetSize(req.Size ?? probe.Size);
+    }
+
+    /// <summary>A name typed meanwhile stays; Start gives it the real one's extension.</summary>
+    private void SetRealName(ProbeResult probe)
+    {
+        _realName = NamePicker.Pick(probe with { FinalUrl = probe.FinalUrl ?? _req!.FinalUrl }, _req!.Url, _req.FileName, _req.Mime);
+        if (!_nameEdited) SetName(_realName);
+        else SetCategory(Categorizer.For(NamePicker.WithExtensionOf(FileNames.Sanitize(NameBox.Text), _realName)));
     }
 
     private void PlaceNearBrowser()
@@ -114,7 +127,15 @@ public partial class CatchWindow : Window
         _settingText = true;
         NameBox.Text = name;
         _settingText = false;
-        CategoryBox.SelectedItem = _video != null ? Category.Video : Categorizer.For(name);
+        SetCategory(_video != null ? Category.Video : Categorizer.For(name));
+    }
+
+    /// <summary>The category that goes with the name, unless Chris picked one himself.</summary>
+    private void SetCategory(Category c)
+    {
+        if (_categoryPicked) return;
+        CategoryBox.SelectedItem = c;
+        _categoryPicked = false; // that was us
     }
 
     private void SetSize(long? size) => SizeText.Text = size is { } s ? Units.Size(s) : "size unknown";
@@ -133,7 +154,11 @@ public partial class CatchWindow : Window
     /// <summary>The App hides it while Private is locked.</summary>
     public bool ShowsPrivate => IsPrivate;
 
-    private void CategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => SetDefaultFolder();
+    private void CategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _categoryPicked = true;
+        SetDefaultFolder();
+    }
 
     private void PrivateBox_Changed(object sender, RoutedEventArgs e)
     {
@@ -164,7 +189,21 @@ public partial class CatchWindow : Window
 
     private async Task AddAsync(bool start)
     {
+        if (_asking is { IsCompleted: false })
+        {
+            // Started before the site answered: without its answer the file could end up without its name and type.
+            IsEnabled = false;
+            SizeText.Text = "asking the site for the file's name...";
+            await _asking;
+            if (!IsLoaded) return; // closed meanwhile
+            IsEnabled = true;
+        }
         var name = FileNames.Sanitize(NameBox.Text);
+        if (_video == null)
+        {
+            name = NamePicker.WithExtensionOf(name, _realName);
+            SetCategory(Categorizer.For(name));
+        }
         var folder = FolderBox.Text.Trim();
         if (!Path.IsPathFullyQualified(folder))
         {
